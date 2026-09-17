@@ -124,7 +124,12 @@ data class HudUpdateState(
     val slideNotes: String? = null,
     val classroomMode: String = "STEALTH_COPILOT", // "STEALTH_COPILOT" | "OPEN_CLASSROOM"
     val audienceStatus: AudienceStatusState = AudienceStatusState(),
-    val alert: String? = null
+    val alert: String? = null,
+    val studentCard: StudentCognitiveCard? = null,
+    val spatialHeatmap: SpatialHeatmapState = SpatialHeatmapState(),
+    val biofeedback: BiofeedbackState = BiofeedbackState(),
+    val peekActive: Boolean = true, // By default HUD starts visible or peek-triggered
+    val gazeTarget: String = "AUDIENCE" // "AUDIENCE" | "TOP_RIGHT_HUD" | "BLACKBOARD"
 )
 
 data class AudienceStatusState(
@@ -132,4 +137,54 @@ data class AudienceStatusState(
     val boredPercent: Float = 0f,
     val confusedPercent: Float = 0f,
     val positivePercent: Float = 0f
+)
+
+/**
+ * Talaba Kognitiv Kartochkasi (Student Context Chip - "Xotira Superkuchi")
+ * O'qituvchi ma'lum bir talabaga qaraganda yuz aniqlanib chiqadigan individual kognitiv profil
+ */
+data class StudentCognitiveCard(
+    val studentId: String = "st-101",
+    val fullName: String = "Javohir Aliyev",
+    val group: String = "DI-21",
+    val gpa: Double = 3.8,
+    val weakTopic: String = "Rekursiya va Qidiruv",
+    val recommendedQuestion: String = "Ikkilik qidiruv va B-Daraxt daraxtlari o'rtasidagi asosiy farq nima?",
+    val confidenceScore: Float = 0.94f,
+    val attendanceRate: Int = 92
+)
+
+/**
+ * Auditoriya Fazoviy Issiqlik Xaritasi Sektori
+ */
+data class HeatmapSector(
+    val code: String, // "FL", "FC", "FR", "BL", "BC", "BR"
+    val nameUz: String, // "Old-Chap", "Old-Markaz", "Old-O'ng", "Orqa-Chap", "Orqa-Markaz", "Orqa-O'ng"
+    val engagementScore: Int, // 0-100%
+    val status: String = "FOCUSED" // "FOCUSED", "NEUTRAL", "BORED", "CONFUSED"
+)
+
+/**
+ * 6 Sektorli Auditoriya Fazoviy Issiqlik Xaritasi
+ */
+data class SpatialHeatmapState(
+    val sectors: List<HeatmapSector> = listOf(
+        HeatmapSector("FL", "Old-Chap", 85, "FOCUSED"),
+        HeatmapSector("FC", "Old-Markaz", 92, "FOCUSED"),
+        HeatmapSector("FR", "Old-O'ng", 78, "FOCUSED"),
+        HeatmapSector("BL", "Orqa-Chap", 64, "NEUTRAL"),
+        HeatmapSector("BC", "Orqa-Markaz", 72, "FOCUSED"),
+        HeatmapSector("BR", "Orqa-O'ng", 38, "BORED")
+    ),
+    val recommendation: String? = "Orqa-O'ng sektorga savol yo'llang yoki yaqinroq boring"
+)
+
+/**
+ * Biofeedback Stress Guard (O'qituvchi vokal zo'riqishi va nutq sur'ati nazorati)
+ */
+data class BiofeedbackState(
+    val isVocalStrain: Boolean = false,
+    val wordsPerMinute: Int = 125,
+    val stressLevel: String = "NORMAL", // "NORMAL" | "ELEVATED" | "HIGH_STRAIN"
+    val whisperPrompt: String? = "Nafas oling, ohangni yumshating"
 )

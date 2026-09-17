@@ -109,6 +109,28 @@ class AdaptiveCameraSampler(
         this.isHighFrequencyMode = interactive
     }
 
+    /**
+     * Manual snapshot capture for emulator testing or instant student face recognition
+     */
+    fun captureSingleFrameNow(): ByteArray? {
+        val bmp = latestBitmap ?: run {
+            // In emulator or without hardware camera, generate a clean lightweight mock frame
+            val mockBmp = Bitmap.createBitmap(320, 240, Bitmap.Config.RGB_565)
+            val canvas = android.graphics.Canvas(mockBmp)
+            val paint = android.graphics.Paint().apply {
+                color = android.graphics.Color.DKGRAY
+            }
+            canvas.drawRect(0f, 0f, 320f, 240f, paint)
+            mockBmp
+        }
+
+        val stream = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 70, stream)
+        val frameBytes = stream.toByteArray()
+        onFrameSampled(frameBytes)
+        return frameBytes
+    }
+
     fun stop() {
         samplingJob?.cancel()
         samplingJob = null
