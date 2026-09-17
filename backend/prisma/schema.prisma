@@ -1,0 +1,322 @@
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+// -------------------------------------------------------------
+// FOYDALANUVCHILAR VA XAVFSIZLIK
+// -------------------------------------------------------------
+
+enum UserRole {
+  PROFESSOR
+  STUDENT
+  ADMIN
+  DEAN
+}
+
+model User {
+  id           String          @id @default(uuid())
+  email        String          @unique
+  passwordHash String
+  fullName     String
+  role         UserRole        @default(PROFESSOR)
+  faculty      String?
+  department   String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  lessons      LessonSession[]
+  devices      GlassDevice[]
+  documents    LessonDocument[]
+}
+
+model GlassDevice {
+  id           String          @id @default(uuid())
+  userId       String
+  deviceModel  String          // "INMO Air 3", "Rokid Max", etc.
+  macAddress   String?         @unique
+  serialNumber String?
+  isActive     Boolean         @default(true)
+  registeredAt DateTime        @default(now())
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions     LessonSession[]
+}
+
+// -------------------------------------------------------------
+// DARSGA TAYYORGARLIK VA SILLABUS RAG
+// -------------------------------------------------------------
+
+enum DocumentType {
+  SYLLABUS
+  PRESENTATION_SLIDES
+  LECTURE_NOTES
+  TEXTBOOK
+}
+
+model LessonDocument {
+  id          String          @id @default(uuid())
+  userId      String
+  title       String
+  fileName    String
+  fileUrl     String
+  docType     DocumentType    @default(PRESENTATION_SLIDES)
+  parsedText  String?
+  pageCount   Int             @default(1)
+  createdAt   DateTime        @default(now())
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks      DocumentChunk[]
+}
+
+model DocumentChunk {
+  id          String                                  @id @default(uuid())
+  documentId  String
+  chunkIndex  Int
+  content     String
+  embedding   Unsupported("vector(768)")?            // Google text-embedding-004
+  metadata    Json?
+
+  document    LessonDocument                          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+}
+
+// -------------------------------------------------------------
+// DARS SESSIYASI VA REJA
+// -------------------------------------------------------------
+
+enum SessionStatus {
+  SCHEDULED
+  ACTIVE_IN_PROGRESS
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum ClassroomMode {
+  STEALTH_COPILOT
+  OPEN_CLASSROOM
+}
+
+model LessonSession {
+  id              String                  @id @default(uuid())
+  professorId     String
+  glassDeviceId   String?
+  courseName      String                  // e.g., "Ma'lumotlar Tuzilmalari va Algoritmlar"
+  groupName       String                  // e.g., "DI-21"
+  topicTitle      String                  // e.g., "B-Daraxtlar va Balanslash"
+  classroomMode   ClassroomMode           @default(STEALTH_COPILOT)
+  scheduledStart  DateTime?
+  actualStart     DateTime                @default(now())
+  actualEnd       DateTime?
+  status          SessionStatus           @default(ACTIVE_IN_PROGRESS)
+
+  // Dars rejasi (JSON: bosqichlar, vaqt chegaralari, kalit so'zlar)
+  lessonPlan      Json?
+
+  professor       User                    @relation(fields: [professorId], references: [id])
+  glassDevice     GlassDevice?            @relation(fields: [glassDeviceId], references: [id])
+
+  transcripts     LessonTranscript[]
+  driftEvents     TopicDriftEvent[]
+  toneMetrics     VocalToneMetric[]
+  emotions        AudienceEmotionMetric[]
+  gazeEvents      TeacherGazeEvent[]
+  analysis        LessonAnalysis?
+  alerts          RealtimeHUDAlert[]
+  datasetItems    DatasetItem[]
+
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+}
+
+// -------------------------------------------------------------
+// DARS NUTQI VA SOHAGA DOIRLIK (DRIFT) TAHLILI
+// -------------------------------------------------------------
+
+model LessonTranscript {
+  id          String        @id @default(uuid())
+  sessionId   String
+  timestampMs BigInt           // Dars boshlanganidan keyingi millisoniya
+  speaker     String        @default("PROFESSOR") // "PROFESSOR" | "STUDENT"
+  text        String        // Transkript qilingan matn (O'zbek tili)
+  isQuestion  Boolean       @default(false)
+
+  session     LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestampMs])
+}
+
+model TopicDriftEvent {
+  id             String        @id @default(uuid())
+  sessionId      String
+  timestampMs BigInt
+  relevanceScore Float         // 0.0 - 1.0 (0.85+ = mavzuda, <0.65 = chetlashish)
+  isOffTopic     Boolean       @default(false)
+  currentSegment String        // O'sha paytda gapirilgan fikr mazmuni
+  expectedTopic  String        // Kutilgan dars mavzusi
+  driftReason    String?       // "Shaxsiy suhbat", "Boshqa fan", "Maishiy mavzu"
+
+  session        LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, isOffTopic])
+}
+
+// -------------------------------------------------------------
+// NUTQ OHANGI VA MULOQOT MADANIYATI
+// -------------------------------------------------------------
+
+enum VocalToneType {
+  ENGAGING_ENERGETIC
+  NEUTRAL_INFORMATIVE
+  MONOTONOUS
+  HARSH_AGGRESSIVE
+  RUSHED
+}
+
+enum InteractionStyle {
+  SUPPORTIVE
+  COLLABORATIVE
+  AUTHORITATIVE
+  DISMISSIVE
+}
+
+model VocalToneMetric {
+  id               String           @id @default(uuid())
+  sessionId        String
+  timestampMs BigInt
+  wordsPerMinute   Int              // Gapirish tempi (so'z/daqiqa)
+  toneType         VocalToneType
+  interactionStyle InteractionStyle
+  pitchVariation   Float            // Intonatsiya tebranishi
+  ethicsCompliance Float            // 0.0 - 1.0 (Pedagogik etika bahosi)
+
+  session          LessonSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestampMs])
+}
+
+// -------------------------------------------------------------
+// KAMERA ORQALI AUDITORIYA EMOTSIYASI VA FAOLIYATI
+// -------------------------------------------------------------
+
+model AudienceEmotionMetric {
+  id                String        @id @default(uuid())
+  sessionId         String
+  timestampMs BigInt
+  frameSampleUrl    String?       // S3/MinIO dagi WebP kadr URL manzili
+  
+  // Foizlar (0 - 100)
+  focusedPercent    Float
+  boredPercent      Float
+  confusedPercent   Float
+  positivePercent   Float
+
+  overallEngagement Float         // Umumiy auditoriya faolligi (0 - 100)
+
+  session           LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestampMs])
+}
+
+// -------------------------------------------------------------
+// O'QITUVCHI NIGOHI FOKUSI (TEACHER GAZE)
+// -------------------------------------------------------------
+
+enum GazeFocusArea {
+  STUDENTS_CENTER
+  STUDENTS_SIDES
+  BLACKBOARD
+  SLIDES_PROJECTOR
+  DESK_NOTES
+  OUTSIDE_WINDOW
+}
+
+model TeacherGazeEvent {
+  id          String        @id @default(uuid())
+  sessionId   String
+  timestampMs BigInt
+  focusArea   GazeFocusArea
+  durationMs  Int
+
+  session     LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestampMs])
+}
+
+// -------------------------------------------------------------
+// REAL-TIME HUD OGOHLANTIRISHLARI (GLASS WHISPER ALERTS)
+// -------------------------------------------------------------
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model RealtimeHUDAlert {
+  id             String        @id @default(uuid())
+  sessionId      String
+  timestampMs BigInt
+  severity       AlertSeverity
+  alertText      String        // e.g. "Talabalarda tushunmovchilik: Misol keltiring"
+  reason         String        // "LOW_ENGAGEMENT", "TOPIC_DRIFT", "CONFUSION_SPIKE"
+  isAcknowledged Boolean       @default(false)
+
+  session        LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// -------------------------------------------------------------
+// DARS YAKUNIDAGI CHUQUR PEDAGOGIK HISOBOT
+// -------------------------------------------------------------
+
+model LessonAnalysis {
+  id                   String        @id @default(uuid())
+  sessionId            String        @unique
+  
+  topicAdherenceScore  Float         // e.g. 88.5%
+  pedagogicalToneScore Float         // e.g. 9.0/10
+  averageEngagement    Float         // e.g. 74.2%
+  eyeContactScore      Float         // e.g. 62.0%
+
+  summaryUzbek         String
+  strengths            Json          // Yutuqlar ro'yxati
+  improvementAreas     Json          // Kamchiliklar ro'yxati
+  actionableAdvice     Json          // Keyingi dars uchun aniq 3 ta tavsiya
+
+  createdAt            DateTime      @default(now())
+
+  session              LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// -------------------------------------------------------------
+// DATASET FABRIKASI (MODEL O'QITISH UCHUN MA'LUMOTLAR)
+// -------------------------------------------------------------
+
+enum DatasetType {
+  STT_WHISPER
+  AUDIO_TONE
+  VISION_EMOTION
+  DRIFT_TEXT
+}
+
+model DatasetItem {
+  id             String        @id @default(uuid())
+  sessionId      String
+  datasetType    DatasetType
+  mediaUrl       String        // S3/MinIO dagi audio kesma yoki WebP kadr
+  annotation     Json          // HuggingFace formati uchun yorliqlar (transcript, bboxes, labels)
+  isVerified     Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+
+  session        LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, datasetType])
+}

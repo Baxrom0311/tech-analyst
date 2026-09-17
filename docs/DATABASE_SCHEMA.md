@@ -102,7 +102,7 @@ model LessonSession {
 model LessonTranscript {
   id          String        @id @default(uuid())
   sessionId   String
-  timestampMs Int           // Dars boshlanganidan keyingi millisoniya
+  timestampMs BigInt           // Dars boshlanganidan keyingi millisoniya
   speaker     String        @default("PROFESSOR") // "PROFESSOR" | "STUDENT"
   text        String        // Transkript qilingan matn (O'zbek tili)
   isQuestion  Boolean       @default(false)
@@ -200,7 +200,7 @@ enum GazeFocusArea {
 model TeacherGazeEvent {
   id          String        @id @default(uuid())
   sessionId   String
-  timestampMs Int
+  timestampMs BigInt
   focusArea   GazeFocusArea
   durationMs  Int           // Necha millisoniya qaradi
 
@@ -222,7 +222,7 @@ enum AlertSeverity {
 model RealtimeHUDAlert {
   id          String        @id @default(uuid())
   sessionId   String
-  timestampMs Int
+  timestampMs BigInt
   severity    AlertSeverity
   alertText   String        // Masalan: "Auditoriyada tushunmovchilik: Misol keltiring"
   reason      String        // "LOW_ENGAGEMENT", "TOPIC_DRIFT", "CONFUSION_SPIKE"

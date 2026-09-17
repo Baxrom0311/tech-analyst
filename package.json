@@ -1,0 +1,18 @@
+{
+  "name": "realteach-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RealTeach AI - Monorepo for INMO Air 3, Backend Ingestion Gateway, and Professor Portal",
+  "workspaces": [
+    "backend",
+    "web"
+  ],
+  "scripts": {
+    "backend:dev": "npm run --prefix backend start:dev",
+    "backend:build": "npm run --prefix backend build",
+    "prisma:generate": "npm run --prefix backend prisma:generate",
+    "prisma:migrate": "npm run --prefix backend prisma:migrate",
+    "web:dev": "npm run --prefix web dev",
+    "web:build": "npm run --prefix web build"
+  }
+}
