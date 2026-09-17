@@ -15,15 +15,15 @@ Senga berilgan loyiha:
 
 Sening birinchi darajali (Phase 1 / MVP) vazifang — quyidagi asosiy o‘zakni ishlab chiqish:
 
-- **Smart Glasses Gologramma/HUD Asistenti:** Dars rejasi (lesson plan), kalit so‘zlar/tezislar (keywords) va taqdimot slayd eslatmalarini o‘qituvchi ko‘z o‘ngida chiqarib turish;
-- **Nutq va Mazmun Tahlili (Pedagogical & Content Intelligence):** O‘qituvchi nimalar haqida gapirmoqda, o‘z fani/sillabus doirasida o‘tyaptimi yoki mavzudan chetlashyaptimi (Drift detection), darsni qanday ohangda o‘tyapti, talabalar bilan muloqot ohangi (pedagogik etika, samimiylik, qat’iylik);
-- **Kamera orqali Auditoriya Analitikasi (Vision Student Engagement):** O‘qituvchi qayerga qarayapti (nigoh fokusi), talabalarning dars davomidagi yuz ifodalari, kayfiyati va faolligi (qiziqish, zerikish, tushunmovchilik, charchoq) hamda dars qiziqarliligining talabalar kayfiyatiga ta’siri korrelyatsiyasi;
-- **Real-time Gemini Live API integratsiyasi:** Past kechikishli (low-latency) audio/video oqimi, o‘qituvchi bilan jonli ovozli muloqot va ekranda streaming matn;
-- **Tizimli Backend va Database:** Dars voqealari, transkriptlar, emotsional va pedagogik metrikalarni saqlovchi baza (PostgreSQL + pgvector, NestJS).
-
-Qolgan keng qamrovli modullar (kengaytirilgan talaba web-portali, LMS boshqaruvi va h.k.) keyingi bosqich (Phase 2 / Next feature) sifatida rejalashtiriladi.
-
-MVP yakunida Smart Glasses orqali dars boshlash, o‘tkazish va yakuniy chuqur pedagogik hisobotni olish to‘liq ishlaydigan holatda bo‘lishi shart.
+- **INMO Air 3 Gologramma/HUD Asistenti (Gaze-Activated Peek Mode):** Dars rejasi, kalit so‘zlar/tezislar, slayd eslatmalari va faqat nigoh yuqoriga qaralganda uyg‘onuvchi shaffof HUD interfeysi;
+- **"Xotira Superkuchi" — Talabalarni Tanish va Mos Savol (Student Context Engine):** O‘qituvchi talabaga qaraganida uning ismi, GPA si, qaysi mavzuda qiynalganligi va unga berish mumkin bo‘lgan individual savol eslatmasi;
+- **Auditoriya Fazoviy Issiqlik Xaritasi (Spatial Classroom Heatmap):** Sinfni 6 ta sektorga bo‘lib, qaysi qatorda (orqa-o‘ng, o‘rta) diqqat yoki zerikish ko‘proqligini aniqlash va o‘qituvchini o‘sha tomonga yo‘naltirish;
+- **O‘qituvchi Stressi va Nutq Madaniyati Qo‘riqchisi (Biofeedback Guard):** Ovoz tarangligi va asabiylashishni sezib, shaxsiy karnayga "Nafas oling, ohangni yumshating" deb pichirlash;
+- **Jonli Savol-Javob Maslahatchisi (Spontaneous Q&A Whisper):** Talabaning kutilmagan savoliga javob berish uchun 1.5 soniyada ilmiy faktlar tezisini pichirlash;
+- **Dars Ritmi va Dam Olish Datchigi (Brain-Break Engine):** 35-daqiqadagi kognitiv charchoqni yengish uchun interaktiv pauza eslatmasi;
+- **Sohaga Doirlik va Drift Tahlili (Syllabus Drift Engine):** Dars mavzusiga muvofiqlik indeksi va chetlashilgan daqiqalar xaritasi;
+- **OTM Rektorati Uchun Ob’ektiv Sifat Standarti (Institutional Quality Rating):** Topic Adherence (30%), Tone/Ethics (25%), Engagement (30%) va Progress (15%) bo‘yicha 100% xolisona avtomatik baho;
+- **Milliy Dataset Fabrikasi (National AI Moat):** Whisper va LLaVA modellarini o‘zbekcha ilmiy-pedagogik tilda fine-tune qilish uchun audio (RealTeach-UzSTT) va yuz kadrlari (RealTeach-Affect) arxivini to‘plab borish.
 
 ---
 

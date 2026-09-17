@@ -53,6 +53,29 @@ O‘qituvchining ko‘zgu ekranida (Display HUD) dars davomida quyidagi yordamch
 - **Tushunmovchilik paydo bo‘lganda:** `❓ 40% talabada tushunmovchilik: Misol bilan mustahkamlang`;
 - **Mavzudan chetlashganda:** `⚠️ Mavzuga qayting: "Normalizatsiya qoidalari"`.
 
+### 2.5. "Xotira Superkuchi": Talabani Tanib Olish va Mos Savol (Student Context Chip)
+- O‘qituvchi ma’lum bir talabaga tik qarab turganida (1.5 soniyadan ortiq nigoh fiksatsiyasi):
+  - Kameradagi yuz qirqimi (face crop) orqali talaba aniqlanadi;
+  - HUD burchagida shaffof kartochka paydo bo‘ladi:
+    `👤 Javohir Aliyev | DI-21 | GPA: 3.8 | ⚠️ "Rekursiya" mavzusida qiynalgan | 💡 Savol: "Ikkilik qidiruv nima?"`;
+  - O‘qituvchi talabani ismi bilan chaqirib, unga mos savol beradi.
+
+### 2.6. Fazoviy Issiqlik Xaritasi (Spatial Classroom Heatmap HUD)
+- Auditoriya 6 ta sektorga bo‘linadi (Old-Chap, Old-Markaz, Old-O‘ng, Orqa-Chap, Orqa-Markaz, Orqa-O‘ng);
+- HUD ostida ixcham sektor indikatori chiqadi:
+  `📍 HUD Sektor: [Old: 🟢 85% | O‘rta: 🟢 78% | Orqa-O‘ng: 🔴 40% Zerikish]`;
+- O‘qituvchiga orqa qatorga qarab yurish yoki o‘sha sektorga savol yo‘llash tavsiya etiladi.
+
+### 2.7. O‘qituvchi Stressi va Nutq Madaniyati Qo‘riqchisi (Biofeedback Guard)
+- O‘qituvchi asabiylashib ovozini ko‘targanda yoki nutq tempi 170 WPM dan oshib ketganda:
+  - Yo‘naltirilgan karnayga shaxsiy pichirlash: `"Nafas oling, ohangni yumshating"`;
+  - HUD da tinchlantiruvchi ko‘k belgi chiqadi: `🧘 [Vokal zo‘riqish: Me’yorga qayting]`.
+
+### 2.8. Gaze-Activated "Peek" Rejimi (INMO Air 3 Minimalizm)
+- O‘qituvchi dars vaqtida chalg‘imasligi uchun doimiy matn turmaydi;
+- Ko‘z markazga (auditoriyaga) qaraganda displey to‘liq shaffof bo‘ladi;
+- O‘qituvchi ko‘zini yuqori-o‘ng burchakka qaratgandagina (yoki ko‘zoynak touchpadiga bir marta tekkanda) reja va kalit so‘zlar yorishib ko‘rinadi.
+
 ---
 
 ## 3. PEDAGOGIK NUTQ VA MAZMUN TAHLILI (CONTENT & SPEECH INTELLIGENCE)

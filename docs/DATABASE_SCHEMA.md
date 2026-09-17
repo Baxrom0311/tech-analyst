@@ -255,4 +255,83 @@ model LessonAnalysis {
 
   session               LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 }
+
+// -------------------------------------------------------------
+// TALABA KOGNITIV PROFILI VA YUZ TANISH (STUDENT RECOGNITION)
+// -------------------------------------------------------------
+
+model StudentProfile {
+  id                  String         @id @default(uuid())
+  fullName            String
+  studentIdCard       String?        @unique
+  groupName           String         // e.g. "DI-21"
+  gpa                 Float          @default(3.0)
+  faceEmbedding       Unsupported("vector(512)")? // Yuz biometriyasi (FaceNet/InsightFace)
+  weakTopics          Json?          // Talaba qiynalgan mavzular ro'yxati
+  recommendedQuestions Json?         // Ushbu talaba uchun mos individual savollar
+  createdAt           DateTime       @default(now())
+}
+
+// -------------------------------------------------------------
+// FAZOVIY ISSIQLIK XARITASI (CLASSROOM SPATIAL HEATMAP)
+// -------------------------------------------------------------
+
+enum ClassroomSector {
+  FRONT_LEFT
+  FRONT_CENTER
+  FRONT_RIGHT
+  BACK_LEFT
+  BACK_CENTER
+  BACK_RIGHT
+}
+
+model ClassroomSpatialMetric {
+  id              String           @id @default(uuid())
+  sessionId       String
+  timestampMs     BigInt
+  sector          ClassroomSector
+  engagementScore Float            // 0 - 100
+  boredCount      Int              @default(0)
+  focusedCount    Int              @default(0)
+
+  session         LessonSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestampMs, sector])
+}
+
+// -------------------------------------------------------------
+// O'QITUVCHI BIOFEEDBACK VA STRESS NAZORATI (BIOFEEDBACK GUARD)
+// -------------------------------------------------------------
+
+model TeacherBiofeedbackEvent {
+  id               String        @id @default(uuid())
+  sessionId        String
+  timestampMs      BigInt
+  vocalStrainLevel Float         // 0.0 - 1.0 (Akustik taranglik)
+  volumeDb         Float         // Ovoz balandligi (dB)
+  wpm              Int           // Gapirish tempi
+  isAlertTriggered Boolean       @default(false)
+  alertText        String?       // "Nafas oling, ohangni yumshating"
+
+  session          LessonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestampMs])
+}
+
+// -------------------------------------------------------------
+// OTM DASTURINI AVTOMATIK TAKOMILLASHTIRISH (CURRICULUM AI)
+// -------------------------------------------------------------
+
+model CurriculumRecommendation {
+  id                  String        @id @default(uuid())
+  facultyName         String
+  courseName          String
+  topicTitle          String
+  studentFailureRate  Float         // e.g. 52.4% talabada tushunmovchilik
+  detectedRootCause   String        // "Nazariya murakkab, amaliyot kam"
+  suggestedAction     String        // "2 soat qo'shimcha amaliy seminar kiritilsin"
+  isReviewedByDean    Boolean       @default(false)
+  createdAt           DateTime      @default(now())
+}
 ```
+
