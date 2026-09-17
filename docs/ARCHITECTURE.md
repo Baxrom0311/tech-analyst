@@ -1,4 +1,4 @@
-# EDUWORK AI — SYSTEM ARCHITECTURE SPECIFICATION
+# REALTEACH AI — SYSTEM ARCHITECTURE SPECIFICATION
 
 > **Version:** 1.1.0  
 > **Status:** Active / Core MVP Specification  
@@ -52,7 +52,7 @@ flowchart TD
         GV["Gemini Vision API"]
     end
 
-    subgraph Backend["EduWork API Platform (NestJS)"]
+    subgraph Backend["RealTeach API Platform (NestJS)"]
         AUTH["Auth & Ephemeral Token Service"]
         LESSON["Lesson Session Manager"]
         DRIFT["Topic Drift & Tone Analyzer"]
@@ -94,7 +94,7 @@ flowchart TD
   - Displey: Minimalistik gologramma overlay (dars rejasi, kalit tezislar, auditoriya indikatori);
 - **Direct Streaming:** Audio va video oqimi backend orqali aylanmasdan, to‘g‘ridan-to‘g‘ri Gemini Live WebSocket ga uzatiladi.
 
-### 3.2. EduWork Backend Platform (NestJS)
+### 3.2. RealTeach Backend Platform (NestJS)
 - **Xavfsizlik va Token Gateway:** Foydalanuvchi huquqlarini tekshirib, Gemini Live API uchun qisqa muddatli ephemeral token yaratadi;
 - **Dars Sessiyalari Boshqaruvi:** Dars boshlanishi, to‘xtatilishi, transkript yozilishi va telemetriya qabul qilinishi;
 - **Pedagogik Tahlil Moduli:**

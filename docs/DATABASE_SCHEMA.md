@@ -1,4 +1,4 @@
-# EDUWORK AI — DATABASE SCHEMA (LESSON INTELLIGENCE & SMART GLASSES)
+# REALTEACH AI — DATABASE SCHEMA (LESSON INTELLIGENCE & SMART GLASSES)
 
 > **Tavsif:** Ushbu Prisma sxemasi Smart Glasses orqali dars jarayonini tahlil qilish, o‘qituvchi nutq ohangi, mavzudan chetlashish (drift), auditoriya emotsiyasi va gologramma HUD assistentligi uchun zarur bo‘lgan barcha ma’lumotlar modellarini belgilaydi.
 

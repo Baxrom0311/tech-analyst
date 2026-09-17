@@ -1,12 +1,12 @@
-# EDUWORK AI: SMART GLASSES VA DARSLARNI REAL-TIME TAHLIL QILISH (LESSON INTELLIGENCE CORE)
+# REALTEACH AI: SMART GLASSES VA DARSLARNI REAL-TIME TAHLIL QILISH (LESSON INTELLIGENCE CORE)
 
-> **Hujjat maqsadi:** EduWork AI platformasining asosiy o‘zagi (yuragi) bo‘lgan **Smart Glasses (Aqlli Ko‘zoynak)** orqali darslarni real-time tahlil qilish, o‘qituvchiga gologramma/HUD ko‘makchi taqdim etish, nutq va dars o‘tish madaniyatini hamda talabalarning darsdagi kayfiyati va faolligini vizual tahlil qilish tizimining to‘liq texnik arxitekturasi.
+> **Hujjat maqsadi:** RealTeach AI platformasining asosiy o‘zagi (yuragi) bo‘lgan **Smart Glasses (Aqlli Ko‘zoynak)** orqali darslarni real-time tahlil qilish, o‘qituvchiga gologramma/HUD ko‘makchi taqdim etish, nutq va dars o‘tish madaniyatini hamda talabalarning darsdagi kayfiyati va faolligini vizual tahlil qilish tizimining to‘liq texnik arxitekturasi.
 
 ---
 
 ## 1. LOYIHANING ASOSIY YURAGI VA PRIORITETI
 
-EduWork AI ning birlamchi (Core MVP) vazifasi — dars jarayonini o‘qituvchining ko‘zi va qulog‘i orqali bevosita idrok etuvchi aqlli tizimni yaratishdir:
+RealTeach AI ning birlamchi (Core MVP) vazifasi — dars jarayonini o‘qituvchining ko‘zi va qulog‘i orqali bevosita idrok etuvchi aqlli tizimni yaratishdir:
 - **O‘qituvchi uchun:** Ko‘zoynak oynasida ko‘rinib turuvchi aqlli gologramma assistent (reja, kalit so‘zlar, slayd eslatmalari va tezkor pedagogik signallar).
 - **Ta’lim sifati uchun:** O‘qituvchi o‘z fani doirasida dars o‘tyaptimi yoki mavzudan chetlashyaptimi (Drift detection), darsni qanday ohangda tushuntiryapti, talabalar bilan muloqot odobi qanday?
 - **Auditoriya uchun:** Ko‘zoynak kamerasi orqali talabalarning dars davomidagi emotsional holati (qiziqish, zerikish, tushunmovchilik, charchoq) va darsning qiziqarliligi bilan kayfiyat o‘rtasidagi to‘g‘ridan-to‘g‘ri bog‘liqlikni aniqlash.
@@ -169,7 +169,7 @@ Bu tahlil orqali o‘qituvchiga darsning qaysi daqiqasida qaysi metodika samara 
 │                        │ Event telemetry                                 │
 │                        ▼                                                 │
 │            ┌────────────────────────┐                                    │
-│            │ EduWork Backend (Nest) │                                    │
+│            │ RealTeach Backend (Nest) │                                    │
 │            │  (Sessions & Storage)  │                                    │
 │            └────────────────────────┘                                    │
 └──────────────────────────────────────────────────────────────────────────┘

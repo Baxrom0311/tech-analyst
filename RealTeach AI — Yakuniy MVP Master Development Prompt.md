@@ -1,4 +1,4 @@
-# EDUWORK AI
+# REALTEACH AI
 ## OTM professor-o‘qituvchilari va talabalarining ish samaradorligini oshiruvchi multimodal AI Agent Platformasi
 
 ---
@@ -9,7 +9,7 @@ Sen senior software architect, AI engineer, backend engineer, frontend engineer,
 
 Senga berilgan loyiha:
 
-> **EduWork AI — Oliy ta’lim tashkilotlari professor-o‘qituvchilari va talabalarining ish samaradorligini oshiruvchi multimodal AI Agent Platformasi.**
+> **RealTeach AI — Oliy ta’lim tashkilotlari professor-o‘qituvchilari va talabalarining ish samaradorligini oshiruvchi multimodal AI Agent Platformasi.**
 > 
 > **LOYIHANING ASOSIY YURAGI (CORE MVP PRIORITY): Smart Glasses orqali dars jarayonini real-time tahlil qilish (Lesson Intelligence) va o‘qituvchiga aqlli HUD/Gologramma yordamchi (Copilot) taqdim etish.**
 
@@ -98,7 +98,7 @@ Client:
 ```text
 Client
   ↓
-EduWork Backend
+RealTeach Backend
   ↓
 request ephemeral token
   ↓
@@ -127,7 +127,7 @@ Gemini ephemeral tokenlar Live API uchun ishlatiladi.
 
 # 4. ASOSIY MAHSULOT G‘OYASI
 
-EduWork AI oddiy chatbot emas.
+RealTeach AI oddiy chatbot emas.
 
 Oddiy chatbot:
 
@@ -139,7 +139,7 @@ Question
 Answer
 ```
 
-EduWork AI:
+RealTeach AI:
 
 ```text
 User
@@ -538,7 +538,7 @@ Professor gapiradi va AI context asosida javob beradi.
 Masalan:
 
 ```text
-"EduWork..."
+"RealTeach..."
 ```
 
 wake phrase.
@@ -1292,7 +1292,7 @@ Gemini Live
  ↓
 Tool Call
  ↓
-EduWork Tool Gateway
+RealTeach Tool Gateway
  ↓
 Authorization
  ↓
@@ -1382,7 +1382,7 @@ Har bir state uchun UI bo‘lsin.
 Idle:
 
 ```text
-EDUWORK AI
+REALTEACH AI
 
 Ready
 
@@ -1392,7 +1392,7 @@ Ready
 Listening:
 
 ```text
-EDUWORK AI
+REALTEACH AI
 
 ● Listening...
 
@@ -1402,7 +1402,7 @@ EDUWORK AI
 Thinking:
 
 ```text
-EDUWORK AI
+REALTEACH AI
 
 Thinking...
 ```
@@ -1410,7 +1410,7 @@ Thinking...
 Speaking:
 
 ```text
-EDUWORK AI
+REALTEACH AI
 
 REST API — bu...
 
@@ -1512,7 +1512,7 @@ ishlat.
 Notification:
 
 ```text
-EduWork AI is active
+RealTeach AI is active
 Microphone: ON
 Camera: OFF
 ```
@@ -1817,7 +1817,7 @@ Charts.
 Professor:
 
 ```text
-Ask EduWork AI...
+Ask RealTeach AI...
 ```
 
 Input:
@@ -2029,7 +2029,7 @@ AI:
 Professor Agent:
 
 ```text
-You are EduWork AI Professor Copilot.
+You are RealTeach AI Professor Copilot.
 
 Your purpose is to improve the professor's productivity,
 teaching workflow, lesson quality, and student support.
@@ -2413,7 +2413,7 @@ Secretlarni commit qilma.
 Recommended:
 
 ```text
-eduwork-ai/
+realteach-ai/
 │
 ├── backend/
 │   ├── src/
@@ -2782,8 +2782,8 @@ APK
 Production:
 
 ```text
-https://api.eduwork...
-https://app.eduwork...
+https://api.realteach...
+https://app.realteach...
 ```
 
 WebSocket:
@@ -3548,7 +3548,7 @@ deb ko‘rsat.
 Final system:
 
 ```text
-                         EDUWORK AI
+                         REALTEACH AI
                               │
          ┌────────────────────┼─────────────────────┐
          │                    │                     │
@@ -3684,7 +3684,7 @@ Ushbu 32-step scenario ishlamasa MVPni complete deb hisoblama.
 
 # 120. FINAL PRINCIPLE
 
-EduWork AI:
+RealTeach AI:
 
 > **Not another chatbot.**
 
@@ -3718,7 +3718,7 @@ Asosiy maqsad:
 
 Final product statement:
 
-> **EduWork AI — oliy ta’limdagi professor-o‘qituvchi va talabalar uchun real ish jarayonlarini tushunadigan, ovoz, matn va tasvir bilan ishlaydigan, universitet bilim bazasidan foydalanadigan va amaliy vazifalarni bajarishda yordam beradigan multimodal AI Agent Platformasi.**
+> **RealTeach AI — oliy ta’limdagi professor-o‘qituvchi va talabalar uchun real ish jarayonlarini tushunadigan, ovoz, matn va tasvir bilan ishlaydigan, universitet bilim bazasidan foydalanadigan va amaliy vazifalarni bajarishda yordam beradigan multimodal AI Agent Platformasi.**
 
 Smart glasses:
 
