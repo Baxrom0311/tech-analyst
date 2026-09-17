@@ -7,6 +7,8 @@ import { LessonController } from './modules/lesson/lesson.controller';
 import { IntelligenceService } from './modules/intelligence/intelligence.service';
 import { DatasetService } from './modules/dataset/dataset.service';
 import { AiModule } from './modules/ai/ai.module';
+import { RagModule } from './modules/rag/rag.module';
+import { AudioDspService } from './modules/intelligence/audio-dsp.service';
 
 @Module({
   imports: [
@@ -14,6 +16,7 @@ import { AiModule } from './modules/ai/ai.module';
       isGlobal: true,
     }),
     AiModule,
+    RagModule,
   ],
   controllers: [LessonController],
   providers: [
@@ -22,6 +25,7 @@ import { AiModule } from './modules/ai/ai.module';
     LessonService,
     IntelligenceService,
     DatasetService,
+    AudioDspService,
   ],
 })
 export class AppModule {}

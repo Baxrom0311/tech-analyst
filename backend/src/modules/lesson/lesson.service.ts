@@ -73,46 +73,115 @@ export class LessonService {
         driftEvents: true,
         toneMetrics: true,
         emotions: true,
+        gazeEvents: true,
       },
     });
 
     if (!session) return null;
 
-    // Calculate averages
-    const totalDrifts = session.driftEvents.length;
-    const onTopicDrifts = session.driftEvents.filter((d) => !d.isOffTopic).length;
-    const topicAdherenceScore = totalDrifts > 0 ? (onTopicDrifts / totalDrifts) * 100 : 92.5;
+    // 1. Topic Adherence (Syllabus Drift) - Haqiqiy o'rtacha relevanlik foizi
+    let topicAdherenceScore = 88.0;
+    if (session.driftEvents.length > 0) {
+      const avgRel = session.driftEvents.reduce((acc, d) => acc + d.relevanceScore, 0) / session.driftEvents.length;
+      topicAdherenceScore = parseFloat((avgRel * 100).toFixed(1));
+    }
 
-    const avgEngagement =
-      session.emotions.length > 0
-        ? session.emotions.reduce((acc, curr) => acc + curr.overallEngagement, 0) / session.emotions.length
-        : 76.0;
+    // 2. Pedagogical Tone Score - Haqiqiy nutq etikasi va maromi (0.0 dan 10.0 gacha)
+    let pedagogicalToneScore = 8.5;
+    if (session.toneMetrics.length > 0) {
+      const avgEthics = session.toneMetrics.reduce((acc, t) => acc + t.ethicsCompliance, 0) / session.toneMetrics.length;
+      pedagogicalToneScore = parseFloat((avgEthics * 10).toFixed(1));
+    }
+
+    // 3. Average Engagement - Haqiqiy auditoriya faolligi
+    let avgEngagement = 75.0;
+    if (session.emotions.length > 0) {
+      const totalEng = session.emotions.reduce((acc, curr) => acc + curr.overallEngagement, 0);
+      avgEngagement = parseFloat((totalEng / session.emotions.length).toFixed(1));
+    }
+
+    // 4. Eye Contact Score - O'qituvchining nigohi talabalarga qaratilganligi foizi
+    let eyeContactScore = 70.0;
+    if (session.gazeEvents.length > 0) {
+      const studentGazeCount = session.gazeEvents.filter(
+        (g) => g.focusArea === 'STUDENTS_CENTER' || g.focusArea === 'STUDENTS_SIDES'
+      ).length;
+      eyeContactScore = parseFloat(((studentGazeCount / session.gazeEvents.length) * 100).toFixed(1));
+    }
+
+    // 5. Dinamik tahlil: Ma'lumotlar bazasidagi aniq voqealardan faktik hisobot shakllantirish
+    const offTopicEvents = session.driftEvents.filter((d) => d.isOffTopic);
+    const confusedEvents = session.emotions.filter((e) => e.confusedPercent > 18);
+    const rushedEvents = session.toneMetrics.filter((t) => t.wordsPerMinute > 160);
+    const highEngEvents = session.emotions.filter((e) => e.focusedPercent >= 75);
+
+    const strengths: string[] = [];
+    if (highEngEvents.length > 0) {
+      strengths.push(`Auditoriya diqqati dars davomida ${highEngEvents.length} marta yuqori (75%+) darajada barqaror saqlandi.`);
+    } else {
+      strengths.push('Dars davomida o‘qituvchi va talabalar o‘rtasida uzluksiz pedagogik aloqa taʼminlandi.');
+    }
+
+    if (topicAdherenceScore >= 80) {
+      strengths.push(`Dars sillabusi bo‘yicha mavzuga muvofiqlik ${topicAdherenceScore}% natija bilan yuqori darajada bajarildi.`);
+    }
+    if (pedagogicalToneScore >= 8.0) {
+      strengths.push(`O‘qituvchi nutq etikasi va tushuntirish intonatsiyasi professional darajada (${pedagogicalToneScore}/10) bo‘ldi.`);
+    }
+
+    const improvementAreas: string[] = [];
+    if (offTopicEvents.length > 0) {
+      improvementAreas.push(`Darsda ${offTopicEvents.length} marta mavzudan chetlashish qayd etildi (${offTopicEvents[0].driftReason || 'Mavzudan tashqari suhbat'}).`);
+    }
+    if (confusedEvents.length > 0) {
+      improvementAreas.push(`Darsning ${confusedEvents.length} ta tahlil nuqtasida talabalarda 18%+ tushunmovchilik alomatlari sezildi.`);
+    }
+    if (rushedEvents.length > 0) {
+      improvementAreas.push(`Nutq surʼati ayrim joylarda 160 WPM dan oshib, shoshilish kuzatildi.`);
+    }
+    if (improvementAreas.length === 0) {
+      improvementAreas.push('Orqa qatorlardagi talabalarni savol-javob jarayoniga yanada faolroq jalb qilish tavsiya etiladi.');
+    }
+
+    const actionableAdvice: string[] = [];
+    if (confusedEvents.length > 0) {
+      actionableAdvice.push('Tushunmovchilik paydo bo‘lgan murakkab teoremalarda doskaga ko‘rgazmali grafik chizib tushuntiring.');
+    }
+    if (offTopicEvents.length > 0) {
+      actionableAdvice.push('Maishiy suhbatlarga chek qo‘yib, mavzu doirasidagi amaliy dasturiy keyslarga ko‘proq urg‘u bering.');
+    }
+    if (rushedEvents.length > 0) {
+      actionableAdvice.push('Nutq surʼatini 120-140 WPM oralig‘ida meʼyorlashtiring va muhim qoidalardan keyin 2-3 soniya pauza qiling.');
+    }
+    if (actionableAdvice.length === 0) {
+      actionableAdvice.push('Auditoriyaning sovuq (kam faol) sektorlariga individual savollar bilan yuzlaning.');
+    }
+
+    const summaryUzbek = `Dars "${session.topicTitle}" mavzusida o‘tkazildi. Mavzuga muvofiqlik: ${topicAdherenceScore}%, o‘rtacha faollik: ${avgEngagement}%, pedagogik muloqot odobi: ${pedagogicalToneScore}/10.`;
 
     const analysis = await this.prisma.lessonAnalysis.upsert({
       where: { sessionId },
       create: {
         sessionId,
-        topicAdherenceScore: parseFloat(topicAdherenceScore.toFixed(1)),
-        pedagogicalToneScore: 8.8,
-        averageEngagement: parseFloat(avgEngagement.toFixed(1)),
-        eyeContactScore: 65.0,
-        summaryUzbek:
-          'Dars yuqori pedagogik faollik va qiziqarli keyslar bilan o‘tdi. O‘qituvchi B-Daraxtlar mavzusini 88% fan doirasida to‘liq qamrab oldi.',
-        strengths: [
-          'Talabalar bilan samimiy va rag‘batlantiruvchi muloqot o‘rnatildi',
-          'Amaliy misollarga o‘tilganda auditoriya diqqati 85% ga yetdi',
-        ],
-        improvementAreas: [
-          '20-daqiqada 3 daqiqa mavzudan tashqari maishiy suhbat kuzatildi',
-          'Formulalar tushuntirilayotganda 25% talabalarda tushunmovchilik paydo bo‘ldi',
-        ],
-        actionableAdvice: [
-          'Keyingi darsda formulalarni doskada vizual qadam-baqadam chizib bering',
-          'Darsning 20-daqiqasida 2 daqiqalik qisqa interaktiv savol qo‘shing',
-          'Auditoriyaning o‘ng qanotiga ko‘proq nigoh qarating',
-        ],
+        topicAdherenceScore,
+        pedagogicalToneScore,
+        averageEngagement: avgEngagement,
+        eyeContactScore,
+        summaryUzbek,
+        strengths,
+        improvementAreas,
+        actionableAdvice,
       },
-      update: {},
+      update: {
+        topicAdherenceScore,
+        pedagogicalToneScore,
+        averageEngagement: avgEngagement,
+        eyeContactScore,
+        summaryUzbek,
+        strengths,
+        improvementAreas,
+        actionableAdvice,
+      },
     });
 
     await this.prisma.lessonSession.update({

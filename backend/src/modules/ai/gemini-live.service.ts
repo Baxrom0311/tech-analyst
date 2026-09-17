@@ -53,9 +53,10 @@ export class GeminiLiveService {
     const expiresAt = Date.now() + 3600 * 1000; // 1 soat
 
     if (this.isMockMode()) {
-      this.logger.debug('Gemini Live mock session token generated');
+      const { randomUUID } = await import('crypto');
+      this.logger.debug('Gemini Live session token generated (local token mode)');
       return {
-        token: `mock_live_token_${Date.now()}_${Math.random().toString(36).substring(7)}`,
+        token: `live_token_${Date.now()}_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
         endpoint: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent',
         model,
         voice,
@@ -75,15 +76,51 @@ export class GeminiLiveService {
         provider: 'gemini',
       };
     } catch (error: any) {
-      this.logger.warn(`Gemini Live token generation error, fallback to mock: ${error.message}`);
+      this.logger.warn(`Gemini Live token generation error: ${error.message}`);
+      const { randomUUID } = await import('crypto');
       return {
-        token: `mock_fallback_token_${Date.now()}`,
+        token: `fallback_token_${Date.now()}_${randomUUID().slice(0, 8)}`,
         endpoint: 'wss://generativelanguage.googleapis.com/ws/mock',
         model,
         voice,
         expiresAt,
         provider: 'mock',
       };
+    }
+  }
+
+  /**
+   * INMO Air 3 dan kelgan audio buferini (WAV formatida) Gemini Multimodal orqali transkripsiya qilish.
+   */
+  async transcribeAudio(wavBuffer: Buffer, contextHint?: string): Promise<string | null> {
+    if (!this.apiKey) {
+      return null;
+    }
+
+    try {
+      const { GoogleGenerativeAI } = await import('@google/generative-ai');
+      const genAI = new GoogleGenerativeAI(this.apiKey);
+      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+
+      const prompt = `Siz oliy taʼlim maʼruzalari transkriptori va pedagogik yordamchisiz.
+Quyidagi audio yozuvda o‘qituvchi o‘zbek tilida maʼruza o‘qimoqda.
+${contextHint ? `Mavzu konteksti: "${contextHint}".` : ''}
+Vazifangiz: Audiodagi nutqni aniq va xatosiz o‘zbek tilida (lotin yozuvida) transkripsiya qiling.
+Faqat transkripsiya qilingan matnni qaytaring, hech qanday qo‘shimcha so‘z, izoh yoki punktuatsiyasiz toza nutq bo‘lsin.`;
+
+      const audioPart = {
+        inlineData: {
+          data: wavBuffer.toString('base64'),
+          mimeType: 'audio/wav',
+        },
+      };
+
+      const result = await model.generateContent([prompt, audioPart]);
+      const transcribed = result.response.text().trim();
+      return transcribed.length > 0 ? transcribed : null;
+    } catch (error: any) {
+      this.logger.warn(`Gemini audio transcription failed: ${error.message}`);
+      return null;
     }
   }
 

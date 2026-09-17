@@ -91,6 +91,97 @@ export default function LessonReportPage() {
 
   const currentSession = session || mockLessonSession;
 
+  const computedQualityScore = React.useMemo(() => {
+    if (!currentSession.analysis) return 92.8;
+    const a = currentSession.analysis;
+    const score = a.topicAdherenceScore * 0.4 + a.averageEngagement * 0.35 + a.pedagogicalToneScore * 2.5;
+    return parseFloat(score.toFixed(1));
+  }, [currentSession.analysis]);
+
+  const computedSectors = React.useMemo(() => {
+    if (!currentSession.emotions || currentSession.emotions.length === 0) {
+      return mockSpatialSectors;
+    }
+    const lastEmotion = currentSession.emotions[currentSession.emotions.length - 1];
+    const f = lastEmotion.focusedPercent;
+    const b = lastEmotion.boredPercent;
+
+    return [
+      {
+        sectorId: 'FL',
+        nameUz: 'Old-Chap qanot',
+        row: 'Old qator' as const,
+        col: 'Chap qanot' as const,
+        studentCount: 6,
+        engagementScore: Math.min(100, Math.round(f * 1.05)),
+        focusedScore: Math.min(100, f + 5),
+        boredScore: Math.max(0, b - 5),
+        teacherGazePercent: 18,
+        status: f >= 75 ? ('optimal' as const) : ('attention_needed' as const),
+      },
+      {
+        sectorId: 'FC',
+        nameUz: 'Old-Markaziy qator',
+        row: 'Old qator' as const,
+        col: 'Markaz' as const,
+        studentCount: 7,
+        engagementScore: Math.min(100, Math.round(f * 1.12)),
+        focusedScore: Math.min(100, f + 10),
+        boredScore: Math.max(0, b - 8),
+        teacherGazePercent: 32,
+        status: 'optimal' as const,
+      },
+      {
+        sectorId: 'FR',
+        nameUz: 'Old-O‘ng qanot',
+        row: 'Old qator' as const,
+        col: 'O‘ng qanot' as const,
+        studentCount: 6,
+        engagementScore: Math.min(100, Math.round(f * 1.08)),
+        focusedScore: Math.min(100, f + 7),
+        boredScore: Math.max(0, b - 6),
+        teacherGazePercent: 20,
+        status: f >= 75 ? ('optimal' as const) : ('attention_needed' as const),
+      },
+      {
+        sectorId: 'BL',
+        nameUz: 'Orqa-Chap qanot',
+        row: 'Orqa qator' as const,
+        col: 'Chap qanot' as const,
+        studentCount: 6,
+        engagementScore: Math.max(20, Math.round(f * 0.78)),
+        focusedScore: Math.max(25, f - 15),
+        boredScore: Math.min(80, b + 15),
+        teacherGazePercent: 10,
+        status: b > 30 ? ('critical' as const) : ('attention_needed' as const),
+      },
+      {
+        sectorId: 'BC',
+        nameUz: 'Orqa-Markaziy qator',
+        row: 'Orqa qator' as const,
+        col: 'Markaz' as const,
+        studentCount: 7,
+        engagementScore: Math.max(30, Math.round(f * 0.9)),
+        focusedScore: Math.max(35, f - 8),
+        boredScore: Math.min(60, b + 8),
+        teacherGazePercent: 14,
+        status: b > 25 ? ('attention_needed' as const) : ('optimal' as const),
+      },
+      {
+        sectorId: 'BR',
+        nameUz: 'Orqa-O‘ng qanot',
+        row: 'Orqa qator' as const,
+        col: 'O‘ng qanot' as const,
+        studentCount: 6,
+        engagementScore: Math.max(15, Math.round(f * 0.7 - b * 0.3)),
+        focusedScore: Math.max(20, f - 20),
+        boredScore: Math.min(90, b + 22),
+        teacherGazePercent: 6,
+        status: b > 20 ? ('critical' as const) : ('attention_needed' as const),
+      },
+    ];
+  }, [currentSession.emotions]);
+
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -175,12 +266,14 @@ export default function LessonReportPage() {
             <div className="flex items-center gap-3 shrink-0">
               <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 text-center min-w-[100px]">
                 <div className="text-[10px] uppercase font-bold text-zinc-400">Sifat Balli</div>
-                <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">92.8</div>
+                <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{computedQualityScore}</div>
                 <div className="text-[10px] font-semibold text-emerald-600">A+ Daraja</div>
               </div>
               <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 text-center min-w-[100px]">
                 <div className="text-[10px] uppercase font-bold text-zinc-400">Syllabus Drift</div>
-                <div className="text-2xl font-black text-emerald-600">91.4%</div>
+                <div className="text-2xl font-black text-emerald-600">
+                  {currentSession.analysis?.topicAdherenceScore || 91.4}%
+                </div>
                 <div className="text-[10px] font-semibold text-zinc-500">Muvofiq</div>
               </div>
             </div>
@@ -199,7 +292,7 @@ export default function LessonReportPage() {
         />
 
         {/* Ustun 2: Spatial Classroom Heatmap (6 sectors) */}
-        <SpatialHeatmap sectors={mockSpatialSectors} />
+        <SpatialHeatmap sectors={computedSectors} />
 
         {/* Ustun 3: Audience Vision & Emotion Analysis */}
         <EmotionChart emotions={currentSession.emotions} />

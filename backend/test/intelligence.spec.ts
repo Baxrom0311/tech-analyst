@@ -74,7 +74,7 @@ describe('RealTeach Multimodal AI & Intelligence Subsystem', () => {
       });
 
       expect(config).toBeDefined();
-      expect(config.token).toContain('mock_live_token');
+      expect(config.token).toContain('live_token');
       expect(config.model).toBe('gemini-2.0-flash-exp');
       expect(config.voice).toBe('Aoede');
       expect(config.endpoint).toContain('generativelanguage.googleapis.com');
@@ -407,6 +407,92 @@ describe('RealTeach Multimodal AI & Intelligence Subsystem', () => {
 
       expect(result.answerKeys.some((k) => k.toLowerCase().includes('median') || k.toLowerCase().includes('ildiz'))).toBe(true);
       expect(result.academicFact).toContain('pastdan yuqoriga');
+    });
+  });
+
+  describe('AudioDspService - Digital Signal Processing (DSP) Engine', () => {
+    let audioDsp: any;
+
+    beforeAll(async () => {
+      const { AudioDspService } = await import('../src/modules/intelligence/audio-dsp.service');
+      audioDsp = new AudioDspService();
+    });
+
+    it('should calculate exact mathematical RMS dBFS and zero-crossing rate from raw PCM', () => {
+      // 1 second of 16kHz sine wave at 200 Hz
+      const sampleRate = 16000;
+      const freq = 200;
+      const buffer = Buffer.alloc(sampleRate * 2);
+      for (let i = 0; i < sampleRate; i++) {
+        const sample = Math.round(16000 * Math.sin((2 * Math.PI * freq * i) / sampleRate));
+        buffer.writeInt16LE(sample, i * 2);
+      }
+
+      const res = audioDsp.analyzePcmBuffer(buffer, sampleRate);
+      expect(res.rmsDb).toBeGreaterThan(-10);
+      expect(res.rmsDb).toBeLessThan(-3);
+      expect(res.isSpeaking).toBe(true);
+      expect(res.speechRatio).toBeGreaterThan(0.8);
+      expect(res.wavBuffer.length).toBe(buffer.length + 44);
+      expect(res.wavBuffer.subarray(0, 4).toString()).toBe('RIFF');
+      expect(res.wavBuffer.subarray(8, 12).toString()).toBe('WAVE');
+    });
+
+    it('should detect silence when PCM buffer contains zero amplitudes', () => {
+      const silenceBuffer = Buffer.alloc(16000 * 2, 0);
+      const res = audioDsp.analyzePcmBuffer(silenceBuffer, 16000);
+
+      expect(res.rmsDb).toBe(-96.0);
+      expect(res.isSpeaking).toBe(false);
+      expect(res.speechRatio).toBe(0);
+      expect(res.acousticStrain).toBe(0);
+    });
+
+    it('should detect vocal strain when high amplitude and high frequency are present', () => {
+      // Loud shouting audio at 350 Hz with full scale amplitude
+      const sampleRate = 16000;
+      const buffer = Buffer.alloc(sampleRate * 2);
+      for (let i = 0; i < sampleRate; i++) {
+        const sample = Math.round(30000 * Math.sin((2 * Math.PI * 350 * i) / sampleRate));
+        buffer.writeInt16LE(sample, i * 2);
+      }
+
+      const res = audioDsp.analyzePcmBuffer(buffer, sampleRate);
+      expect(res.acousticStrain).toBeGreaterThan(0.65);
+    });
+  });
+
+  describe('RagService - PostgreSQL pgvector & 768-D Vector Embeddings', () => {
+    let ragService: any;
+
+    beforeAll(async () => {
+      const { RagService } = await import('../src/modules/rag/rag.service');
+      ragService = new RagService({} as any, { get: () => undefined } as any);
+    });
+
+    it('should generate a 768-dimensional normalized dense vector with L2 norm = 1.0', async () => {
+      const vec = await ragService.generateEmbedding('B-Daraxtlar va disk bloklari');
+      expect(vec.length).toBe(768);
+
+      let sumSq = 0;
+      for (const val of vec) {
+        sumSq += val * val;
+      }
+      const norm = Math.sqrt(sumSq);
+      expect(norm).toBeCloseTo(1.0, 2);
+    });
+
+    it('should yield higher cosine dot-product for semantically similar texts than dissimilar texts', async () => {
+      const vecA = await ragService.generateEmbedding('B-Daraxtlar va balanslash algoritmlari');
+      const vecB = await ragService.generateEmbedding('B-Daraxtlar qidiruv va balanslash amallari');
+      const vecC = await ragService.generateEmbedding('Futbol chempionlar ligasi va kofe ichish');
+
+      const dotProduct = (a: number[], b: number[]) => a.reduce((sum, val, idx) => sum + val * b[idx], 0);
+
+      const simSimilar = dotProduct(vecA, vecB);
+      const simDissimilar = dotProduct(vecA, vecC);
+
+      expect(simSimilar).toBeGreaterThan(simDissimilar);
     });
   });
 });

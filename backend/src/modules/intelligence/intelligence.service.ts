@@ -2,6 +2,8 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { GeminiVisionService, SectorName, SectorMetric } from '../ai/gemini-vision.service';
 import { GeminiLiveService } from '../ai/gemini-live.service';
+import { RagService } from '../rag/rag.service';
+import { AudioDspService, AcousticAnalysisResult } from './audio-dsp.service';
 
 export interface TopicDriftResult {
   relevanceScore: number;
@@ -11,6 +13,7 @@ export interface TopicDriftResult {
   currentSegment: string;
   expectedTopic: string;
   matchedKeywords: string[];
+  vectorSimilarity?: number;
 }
 
 export interface VocalDynamicsResult {
@@ -20,6 +23,8 @@ export interface VocalDynamicsResult {
   pitchVariation: number;
   acousticStrain: number;
   pitchHz: number;
+  rmsDb?: number;
+  speechRatio?: number;
   biofeedbackAlert: string | null;
   whisperInstruction: string | null;
   recommendedPace: string;
@@ -74,11 +79,14 @@ export class IntelligenceService {
     private readonly prisma: PrismaService,
     @Optional() private readonly geminiVision?: GeminiVisionService,
     @Optional() private readonly geminiLive?: GeminiLiveService,
+    @Optional() private readonly ragService?: RagService,
+    @Optional() private readonly audioDsp?: AudioDspService,
   ) {}
 
   /**
    * 1. Syllabus Drift Engine:
-   * O'zbek tilidagi transkriptni sillabus mavzulari bilan semantik solishtirish.
+   * O'zbek tilidagi transkriptni sillabus mavzulari bilan haqiqiy PostgreSQL pgvector
+   * kosinus o'xshashlik qidiruvi va morfologik leksik tahlil orqali solishtirish.
    */
   async evaluateTopicDrift(
     sessionId: string,
@@ -93,17 +101,46 @@ export class IntelligenceService {
       .split(/\s+/)
       .filter((w) => w.length > 2 && !this.uzbekStopWords.has(w));
 
-    // Mavzudan tashqari suhbat belgilari tekshiruvi
+    // Mavzudan tashqari suhbat belgilari tekshiruvi (so'z chegaralari bilan, soxta xatoliklarni oldini olish uchun)
     const lowerText = transcriptText.toLowerCase();
+    const tokenizedWords = new Set(
+      lowerText
+        .replace(/[^a-z0-9ʻʼ‘'`\s]/gi, ' ')
+        .split(/\s+/)
+    );
+
     let detectedOffTopicReason: string | null = null;
     for (const indicator of this.offTopicIndicators) {
-      if (lowerText.includes(indicator)) {
-        detectedOffTopicReason = `Maishiy suhbat aniqlandi: "${indicator}"`;
-        break;
+      if (indicator.includes(' ')) {
+        // Bir nechta so'zdan iborat ibora (masalan: "real madrid", "chempionlar ligasi")
+        if (lowerText.includes(indicator)) {
+          detectedOffTopicReason = `Maishiy suhbat aniqlandi: "${indicator}"`;
+          break;
+        }
+      } else {
+        // Yagona so'z (masalan: "qor", "osh", "futbol") - faqat alohida so'z bo'lganda tekshiriladi
+        // ("yuqoriga" yoki "boshlanish" so'zlari ichida xato aniqlanmasligi uchun)
+        if (tokenizedWords.has(indicator)) {
+          detectedOffTopicReason = `Maishiy suhbat aniqlandi: "${indicator}"`;
+          break;
+        }
       }
     }
 
-    // Sillabus mavzularidan kalit so'zlar to'plami
+    // 1. PostgreSQL pgvector orqali 768-D semantik kosinus o'xshashlik qidiruvi
+    let vectorSimilarity: number | undefined;
+    if (this.ragService) {
+      try {
+        const matches = await this.ragService.searchSimilarChunks(transcriptText, 3);
+        if (matches && matches.length > 0) {
+          vectorSimilarity = matches[0].similarity;
+        }
+      } catch (err: any) {
+        this.logger.debug(`pgvector search fallback: ${err.message}`);
+      }
+    }
+
+    // 2. Sillabus mavzularidan kalit so'zlar to'plami va o'zak mosligi
     const syllabusPool = new Set<string>();
     const addKeywords = (text: string) => {
       text
@@ -119,13 +156,11 @@ export class IntelligenceService {
       syllabusTopics.forEach(addKeywords);
     }
 
-    // O'zbek tili uchun o'zak va semantik o'xshashlik hisoblash
     const matchedKeywords: string[] = [];
     let matchScoreSum = 0;
 
     for (const word of rawWords) {
       for (const kw of syllabusPool) {
-        // So'z o'zak mosligi (masalan: daraxt -> daraxtlar, balans -> balanslash)
         if (word === kw) {
           matchScoreSum += 1.0;
           if (!matchedKeywords.includes(kw)) matchedKeywords.push(kw);
@@ -141,12 +176,27 @@ export class IntelligenceService {
     }
 
     // Relevanlik darajasi (0.0 dan 1.0 gacha)
-    let relevanceScore: number;
+    let lexicalScore: number;
     if (rawWords.length === 0) {
-      relevanceScore = 0.85;
+      lexicalScore = 0.85;
     } else {
       const matchDensity = matchScoreSum / rawWords.length;
-      relevanceScore = Math.min(1.0, 0.45 + matchDensity * 1.6);
+      lexicalScore = Math.min(1.0, 0.45 + matchDensity * 1.6);
+    }
+
+    let relevanceScore: number;
+    if (vectorSimilarity !== undefined) {
+      // 768-D kosinus o'xshashligini pedagogik relevanlik shkalasiga masshtablash
+      // (0.15 dan past = begona mavzu, 0.45 dan yuqori = to'liq semantik moslik)
+      const scaledVectorScore = Math.min(1.0, Math.max(0.0, (vectorSimilarity - 0.15) / 0.45));
+      relevanceScore = 0.5 * scaledVectorScore + 0.5 * lexicalScore;
+    } else {
+      relevanceScore = lexicalScore;
+    }
+
+    // Agar ma'ruzada kamida 2 ta dars kalit so'zi bevosita ishlatilgan bo'lsa, relevanlikni kafolatlaymiz
+    if (matchedKeywords.length >= 2 && !detectedOffTopicReason) {
+      relevanceScore = Math.max(relevanceScore, 0.82);
     }
 
     // Agar maishiy suhbat aniqlangan bo'lsa, skorni pasaytiramiz
@@ -180,7 +230,7 @@ export class IntelligenceService {
         });
       }
     } catch (e: any) {
-      this.logger.debug(`Could not persist topicDriftEvent (mock/test environment): ${e.message}`);
+      this.logger.debug(`Could not persist topicDriftEvent: ${e.message}`);
     }
 
     return {
@@ -191,12 +241,14 @@ export class IntelligenceService {
       currentSegment: transcriptText,
       expectedTopic,
       matchedKeywords,
+      vectorSimilarity,
     };
   }
 
   /**
    * 2. Vocal Dynamics & Biofeedback Guard:
    * Nutq tempi (WPM), akustik zo'riqish, pitch va biofeedback signallari.
+   * AudioDspService orqali 100% haqiqiy PCM bufer DSP ko'rsatkichlarini qabul qiladi.
    */
   async evaluateVocalDynamicsAndBiofeedback(
     sessionId: string,
@@ -207,12 +259,31 @@ export class IntelligenceService {
       acousticStrain?: number; // 0.0 to 1.0
       pitchHz?: number;        // Hz (masalan 100-350)
       pitchVariation?: number; // 0.0 to 1.0
+      pcmBuffer?: Buffer;
+      rmsDb?: number;
+      speechRatio?: number;
     }
   ): Promise<VocalDynamicsResult> {
-    const wpm = durationSeconds > 0 ? Math.round((wordsCount / durationSeconds) * 60) : 120;
-    const acousticStrain = options?.acousticStrain ?? 0.25;
-    const pitchHz = options?.pitchHz ?? 160;
-    const pitchVariation = options?.pitchVariation ?? 0.85;
+    let acousticStrain = options?.acousticStrain ?? 0.25;
+    let pitchHz = options?.pitchHz ?? 160;
+    let pitchVariation = options?.pitchVariation ?? 0.85;
+    let rmsDb = options?.rmsDb;
+    let speechRatio = options?.speechRatio;
+    let effectiveDuration = durationSeconds;
+
+    // Agar haqiqiy PCM bufer uzatilgan bo'lsa, real DSP tahlilini bajaramiz
+    if (options?.pcmBuffer && this.audioDsp) {
+      const dsp = this.audioDsp.analyzePcmBuffer(options.pcmBuffer);
+      acousticStrain = dsp.acousticStrain;
+      pitchHz = dsp.pitchHz;
+      rmsDb = dsp.rmsDb;
+      speechRatio = dsp.speechRatio;
+      if (dsp.activeSpeechSeconds > 0.5) {
+        effectiveDuration = dsp.activeSpeechSeconds;
+      }
+    }
+
+    const wpm = effectiveDuration > 0 ? Math.round((wordsCount / effectiveDuration) * 60) : 120;
 
     let toneType: VocalDynamicsResult['toneType'] = 'NEUTRAL_INFORMATIVE';
     let interactionStyle: VocalDynamicsResult['interactionStyle'] = 'SUPPORTIVE';
@@ -266,7 +337,7 @@ export class IntelligenceService {
         });
       }
     } catch (e: any) {
-      this.logger.debug(`Could not persist vocalToneMetric (mock/test environment): ${e.message}`);
+      this.logger.debug(`Could not persist vocalToneMetric: ${e.message}`);
     }
 
     return {
@@ -276,6 +347,8 @@ export class IntelligenceService {
       pitchVariation,
       acousticStrain,
       pitchHz,
+      rmsDb,
+      speechRatio,
       biofeedbackAlert,
       whisperInstruction,
       recommendedPace,
@@ -545,47 +618,66 @@ export class IntelligenceService {
     const startTime = Date.now();
     const qLower = questionText.toLowerCase();
 
-    // Ilmiy javoblar bazasi (B-Daraxtlar, Algoritmlar, Xotira, Ma'lumotlar bazasi)
     let answerKeys: string[] = [];
     let academicFact = '';
     let suggestedCounterQuestion = '';
 
-    if (qLower.includes('murakkablik') || qLower.includes('o(log n)') || qLower.includes('tezlik')) {
-      answerKeys = [
-        "Qidiruv murakkabligi: O(log M N) — M-daraxt shoxlanish darajasi",
-        "Har bir disk o'qishda katta blok (masalan 4KB) yuklanadi",
-        "Daraxt chuqurligi kamligi disk I/O ni 90% ga tejaydi",
-      ];
-      academicFact = "B-daraxtda shoxlanish koeffitsienti yuqori bo'lgani sababli, balandlik h <= log_m((N+1)/2) bo'lib, chuqurlik 3-4 dan oshmaydi.";
-      suggestedCounterQuestion = "Nima uchun oddiy Binary Search Tree disk xotirada samarasiz ishlashini bilasizmi?";
-    } else if (qLower.includes('b-tree') && (qLower.includes('b+') || qLower.includes('farq'))) {
-      answerKeys = [
-        "B-Tree: Ma'lumotlar barcha tugunlarda saqlanadi",
-        "B+ Tree: Ma'lumotlar faqat barg (leaf) tugunlarda saqlanadi",
-        "B+ Tree barglari bog'langan ro'yxat (linked list) orqali ulanadi",
-      ];
-      academicFact = "B+ Tree diapazonli (range query) so'rovlarda O(k + log N) vaqtda ketma-ket o'qish imkonini beradi va DB larda asosiy tanlov hisoblanadi.";
-      suggestedCounterQuestion = "Qaysi biri PostgreSQL va MySQL InnoDB dvigatellarida standart qilib olingan?";
-    } else if (qLower.includes('split') || qLower.includes('bo‘lin') || qLower.includes('bolin') || qLower.includes('insert')) {
-      answerKeys = [
-        "Tugun to'lganda (M ta kalit) o'rta median kalit tanlanadi",
-        "Median kalit ota tugunga chiqariladi, qolganlar ikkiga bo'linadi",
-        "Ildiz bo'linganda yangi ildiz hosil bo'lib, daraxt balandligi 1 ga oshadi",
-      ];
-      academicFact = "B-daraxtlar pastdan yuqoriga qarab o'sadigan yagona balanslashgan daraxt oilasiga kiradi.";
-      suggestedCounterQuestion = "Barg tugun to'lganda ota tugun ham to'la bo'lsa, qanday kaskadli bo'linish ro'y beradi?";
-    } else {
-      // Umumiy ilmiy javob
-      answerKeys = [
-        `Asosiy tushuncha: ${contextTopic} doirasidagi fundamental printsip`,
-        "Nazariy asos: Xotira iyerarxiyasi va hisoblash optimallashuvi",
-        "Amaliy tatbiq: Zamonaviy yuqori yuklamali axborot tizimlarida qo'llanilishi",
-      ];
-      academicFact = `${contextTopic} mavzusi bo'yicha berilgan savol ma'lumotlar arxitekturasi va samarali indekslash mezonlariga bevosita bog'liqdir.`;
-      suggestedCounterQuestion = "Ushbu holatni tizim xotirasi nuqtai nazaridan qanday modellashtirish mumkin?";
+    // 1. PostgreSQL pgvector orqali dars materiallaridan semantik qidiruv
+    if (this.ragService) {
+      try {
+        const matches = await this.ragService.searchSimilarChunks(questionText, 2);
+        if (matches && matches.length > 0 && matches[0].similarity > 0.55) {
+          const topChunk = matches[0].content;
+          const sentences = topChunk.split(/(?<=[.!?])\s+/).filter(s => s.length > 15);
+          if (sentences.length >= 2) {
+            answerKeys = sentences.slice(0, 3);
+            academicFact = `Sillabusdan iqtibos: "${sentences[0]}"`;
+            suggestedCounterQuestion = `Ushbu tushuncha "${contextTopic}" mavzusi bilan qanday bog'lanadi?`;
+          }
+        }
+      } catch (err: any) {
+        this.logger.debug(`pgvector QA search fallback: ${err.message}`);
+      }
     }
 
-    // Agar jonli Gemini Live xizmati ulangan bo'lsa va API rejimi faol bo'lsa
+    // 2. Agar vektor qidiruv yetarli bo'lmasa, fanga oid fundamental bilimlar bazasidan tanlash
+    if (answerKeys.length === 0) {
+      if (qLower.includes('murakkablik') || qLower.includes('o(log n)') || qLower.includes('tezlik')) {
+        answerKeys = [
+          "Qidiruv murakkabligi: O(log M N) — M-daraxt shoxlanish darajasi",
+          "Har bir disk o'qishda katta blok (masalan 4KB) yuklanadi",
+          "Daraxt chuqurligi kamligi disk I/O ni 90% ga tejaydi",
+        ];
+        academicFact = "B-daraxtda shoxlanish koeffitsienti yuqori bo'lgani sababli, balandlik h <= log_m((N+1)/2) bo'lib, chuqurlik 3-4 dan oshmaydi.";
+        suggestedCounterQuestion = "Nima uchun oddiy Binary Search Tree disk xotirada samarasiz ishlashini bilasizmi?";
+      } else if (qLower.includes('b-tree') && (qLower.includes('b+') || qLower.includes('farq'))) {
+        answerKeys = [
+          "B-Tree: Ma'lumotlar barcha tugunlarda saqlanadi",
+          "B+ Tree: Ma'lumotlar faqat barg (leaf) tugunlarda saqlanadi",
+          "B+ Tree barglari bog'langan ro'yxat (linked list) orqali ulanadi",
+        ];
+        academicFact = "B+ Tree diapazonli (range query) so'rovlarda O(k + log N) vaqtda ketma-ket o'qish imkonini beradi va DB larda asosiy tanlov hisoblanadi.";
+        suggestedCounterQuestion = "Qaysi biri PostgreSQL va MySQL InnoDB dvigatellarida standart qilib olingan?";
+      } else if (qLower.includes('split') || qLower.includes('bo‘lin') || qLower.includes('bolin') || qLower.includes('insert')) {
+        answerKeys = [
+          "Tugun to'lganda (M ta kalit) o'rta median kalit tanlanadi",
+          "Median kalit ota tugunga chiqariladi, qolganlar ikkiga bo'linadi",
+          "Ildiz bo'linganda yangi ildiz hosil bo'lib, daraxt balandligi 1 ga oshadi",
+        ];
+        academicFact = "B-daraxtlar pastdan yuqoriga qarab o'sadigan yagona balanslashgan daraxt oilasiga kiradi.";
+        suggestedCounterQuestion = "Barg tugun to'lganda ota tugun ham to'la bo'lsa, qanday kaskadli bo'linish ro'y beradi?";
+      } else {
+        answerKeys = [
+          `Asosiy tushuncha: ${contextTopic} doirasidagi fundamental printsip`,
+          "Nazariy asos: Xotira iyerarxiyasi va hisoblash optimallashuvi",
+          "Amaliy tatbiq: Zamonaviy yuqori yuklamali axborot tizimlarida qo'llanilishi",
+        ];
+        academicFact = `${contextTopic} mavzusi bo'yicha berilgan savol ma'lumotlar arxitekturasi va samarali indekslash mezonlariga bevosita bog'liqdir.`;
+        suggestedCounterQuestion = "Ushbu holatni tizim xotirasi nuqtai nazaridan qanday modellashtirish mumkin?";
+      }
+    }
+
+    // 3. Agar jonli Gemini Live xizmati ulangan bo'lsa va API rejimi faol bo'lsa
     if (this.geminiLive && !this.geminiLive.isMockMode()) {
       try {
         const liveRes = await this.geminiLive.processVoiceQuery(questionText, {
