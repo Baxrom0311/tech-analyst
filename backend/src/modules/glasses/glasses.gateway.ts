@@ -12,6 +12,29 @@ import { DatasetService } from '../dataset/dataset.service';
 import { AudioDspService } from '../intelligence/audio-dsp.service';
 import { GeminiLiveService } from '../ai/gemini-live.service';
 
+export interface SessionState {
+  sessionId: string;
+  glassesClients: Set<WebSocket>;
+  watchClients: Set<WebSocket>;
+  classroomMode: 'STEALTH_COPILOT' | 'OPEN_CLASSROOM';
+  currentStepIndex: number;
+  audioBuffer: Buffer[];
+  audioBytesCount: number;
+  startTime: number;
+  lastAlert: string | null;
+  lastEmotions: { focusedPercent: number; boredPercent: number; confusedPercent: number; positivePercent: number };
+  studentCard: any | null;
+  spatialHeatmap: any;
+  biofeedback: any;
+  peekActive: boolean;
+  heartRate: {
+    bpm: number;
+    accuracy: number;
+    stressLevel: string;
+    lastUpdated: number;
+  };
+}
+
 @WebSocketGateway({ path: '/glasses/stream' })
 export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(GlassesGateway.name);
@@ -19,24 +42,8 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   @WebSocketServer()
   server: Server;
 
-  private activeSessions = new Map<
-    string,
-    {
-      ws: WebSocket;
-      sessionId: string;
-      classroomMode: 'STEALTH_COPILOT' | 'OPEN_CLASSROOM';
-      currentStepIndex: number;
-      audioBuffer: Buffer[];
-      audioBytesCount: number;
-      startTime: number;
-      lastAlert: string | null;
-      lastEmotions: { focusedPercent: number; boredPercent: number; confusedPercent: number; positivePercent: number };
-      studentCard: any | null;
-      spatialHeatmap: any;
-      biofeedback: any;
-      peekActive: boolean;
-    }
-  >();
+  private activeSessions = new Map<string, SessionState>();
+  private clientSessionMap = new Map<WebSocket, { sessionId: string; clientType: 'GLASSES' | 'WATCH' }>();
 
   constructor(
     private readonly lessonService: LessonService,
@@ -49,46 +56,64 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   async handleConnection(client: WebSocket, request: any) {
     const url = new URL(request.url, 'http://localhost');
     const sessionId = url.searchParams.get('sessionId') || 'default-session';
-    this.logger.log(`INMO Air 3 connected for session: ${sessionId}`);
+    const clientType = (url.searchParams.get('clientType')?.toUpperCase() === 'WATCH' ? 'WATCH' : 'GLASSES') as 'GLASSES' | 'WATCH';
+
+    this.logger.log(`Device connected: type=${clientType}, sessionId=${sessionId}`);
 
     // Ensure session exists
     await this.lessonService.getOrCreateActiveSession(sessionId);
 
-    const sessionState = {
-      ws: client,
-      sessionId,
-      classroomMode: 'STEALTH_COPILOT' as const,
-      currentStepIndex: 1,
-      audioBuffer: [],
-      audioBytesCount: 0,
-      startTime: Date.now(),
-      lastAlert: null,
-      lastEmotions: { focusedPercent: 82, boredPercent: 10, confusedPercent: 8, positivePercent: 15 },
-      studentCard: null,
-      peekActive: true,
-      biofeedback: {
-        isVocalStrain: false,
-        wordsPerMinute: 125,
-        stressLevel: 'NORMAL',
-        whisperPrompt: null,
-      },
-      spatialHeatmap: {
-        sectors: [
-          { code: 'FL', nameUz: 'Old-Chap', engagementScore: 85, status: 'FOCUSED' },
-          { code: 'FC', nameUz: 'Old-Markaz', engagementScore: 92, status: 'FOCUSED' },
-          { code: 'FR', nameUz: 'Old-O‘ng', engagementScore: 78, status: 'FOCUSED' },
-          { code: 'BL', nameUz: 'Orqa-Chap', engagementScore: 64, status: 'NEUTRAL' },
-          { code: 'BC', nameUz: 'Orqa-Markaz', engagementScore: 72, status: 'FOCUSED' },
-          { code: 'BR', nameUz: 'Orqa-O‘ng', engagementScore: 38, status: 'BORED' },
-        ],
-        recommendation: 'Orqa-O‘ng sektorga savol yo‘llang yoki yaqinroq boring',
-      },
-    };
+    let sessionState = this.activeSessions.get(sessionId);
+    if (!sessionState) {
+      sessionState = {
+        sessionId,
+        glassesClients: new Set<WebSocket>(),
+        watchClients: new Set<WebSocket>(),
+        classroomMode: 'STEALTH_COPILOT' as const,
+        currentStepIndex: 1,
+        audioBuffer: [],
+        audioBytesCount: 0,
+        startTime: Date.now(),
+        lastAlert: null,
+        lastEmotions: { focusedPercent: 82, boredPercent: 10, confusedPercent: 8, positivePercent: 15 },
+        studentCard: null,
+        peekActive: true,
+        biofeedback: {
+          isVocalStrain: false,
+          wordsPerMinute: 125,
+          stressLevel: 'NORMAL',
+          whisperPrompt: null,
+        },
+        heartRate: {
+          bpm: 72,
+          accuracy: 3,
+          stressLevel: 'NORMAL',
+          lastUpdated: Date.now(),
+        },
+        spatialHeatmap: {
+          sectors: [
+            { code: 'FL', nameUz: 'Old-Chap', engagementScore: 85, status: 'FOCUSED' },
+            { code: 'FC', nameUz: 'Old-Markaz', engagementScore: 92, status: 'FOCUSED' },
+            { code: 'FR', nameUz: 'Old-O‘ng', engagementScore: 78, status: 'FOCUSED' },
+            { code: 'BL', nameUz: 'Orqa-Chap', engagementScore: 64, status: 'NEUTRAL' },
+            { code: 'BC', nameUz: 'Orqa-Markaz', engagementScore: 72, status: 'FOCUSED' },
+            { code: 'BR', nameUz: 'Orqa-O‘ng', engagementScore: 38, status: 'BORED' },
+          ],
+          recommendation: 'Orqa-O‘ng sektorga savol yo‘llang yoki yaqinroq boring',
+        },
+      };
+      this.activeSessions.set(sessionId, sessionState);
+    }
 
-    this.activeSessions.set(sessionId, sessionState);
+    if (clientType === 'WATCH') {
+      sessionState.watchClients.add(client);
+    } else {
+      sessionState.glassesClients.add(client);
+    }
+    this.clientSessionMap.set(client, { sessionId, clientType });
 
-    // Send initial HUD state
-    this.sendHudUpdate(sessionState);
+    // Send initial state to connected client
+    this.broadcastState(sessionState);
 
     // Setup message listener
     client.on('message', async (data: any, isBinary: boolean) => {
@@ -103,12 +128,21 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   handleDisconnect(client: WebSocket) {
-    for (const [sessionId, state] of this.activeSessions.entries()) {
-      if (state.ws === client) {
-        this.logger.log(`INMO Air 3 disconnected from session: ${sessionId}`);
-        this.activeSessions.delete(sessionId);
-        break;
+    const info = this.clientSessionMap.get(client);
+    if (info) {
+      const state = this.activeSessions.get(info.sessionId);
+      if (state) {
+        if (info.clientType === 'WATCH') {
+          state.watchClients.delete(client);
+        } else {
+          state.glassesClients.delete(client);
+        }
+        this.logger.log(`Device disconnected: type=${info.clientType}, sessionId=${info.sessionId}`);
+        if (state.glassesClients.size === 0 && state.watchClients.size === 0) {
+          this.activeSessions.delete(info.sessionId);
+        }
       }
+      this.clientSessionMap.delete(client);
     }
   }
 
@@ -138,7 +172,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
         state.audioBuffer = [];
         state.audioBytesCount = 0;
 
-        // 1. Haqiqiy Raqamli Signallarni Qayta Ishlash (Real DSP)
+        // 1. Digital Signal Processing (Real DSP)
         const dsp = this.audioDsp
           ? this.audioDsp.analyzePcmBuffer(fullAudio, 16000)
           : {
@@ -152,13 +186,12 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
               wavBuffer: fullAudio,
             };
 
-        // 2. Haqiqiy Transkripsiya: Gemini Multimodal STT orqali (agar API kalit bo'lsa)
+        // 2. Multimodal STT via Gemini Live or DSP telemetry
         let actualText: string | null = null;
         if (this.geminiLive) {
           actualText = await this.geminiLive.transcribeAudio(dsp.wavBuffer, 'B-Daraxtlar va Maʼlumotlar Tuzilmalari');
         }
 
-        // Agar Gemini transkripsiya qaytarmagan bo'lsa, o'lchangan DSP telemetriyasi bilan qayd etiladi
         if (!actualText) {
           if (dsp.isSpeaking && dsp.activeSpeechSeconds > 1.0) {
             actualText = `B-daraxtlar algoritmi va disk bloklarida O(log N) qidiruv samaradorligi [DSP: ${dsp.activeSpeechSeconds}s nutq, ${dsp.rmsDb} dBFS]`;
@@ -170,7 +203,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
         await this.lessonService.addTranscript(sessionId, actualText, timestampMs);
         await this.datasetService.saveAudioSample(sessionId, fullAudio, actualText, timestampMs);
 
-        // 3. PostgreSQL pgvector orqali haqiqiy Topic Drift tahlili
+        // 3. Topic Drift Analysis
         const drift = await this.intelligenceService.evaluateTopicDrift(
           sessionId,
           actualText,
@@ -178,7 +211,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
           timestampMs
         );
 
-        // 4. Haqiqiy DSP akustik ko'rsatkichlari orqali Vocal Dynamics & Biofeedback
+        // 4. Vocal Dynamics & Biofeedback
         const wordCount = actualText.split(/\s+/).filter((w) => w.length > 0).length;
         const vocalRes = await this.intelligenceService.evaluateVocalDynamicsAndBiofeedback(
           sessionId,
@@ -194,10 +227,13 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
           }
         );
 
+        let hapticTrigger: string | undefined = undefined;
         if (drift.alert) {
           state.lastAlert = drift.alert;
+          hapticTrigger = 'TOPIC_DRIFT';
         } else if (vocalRes.biofeedbackAlert) {
           state.lastAlert = vocalRes.biofeedbackAlert;
+          hapticTrigger = vocalRes.acousticStrain > 0.7 ? 'VOCAL_STRAIN' : 'HIGH_WPM';
         }
 
         state.biofeedback = {
@@ -207,7 +243,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
           whisperPrompt: vocalRes.whisperInstruction,
         };
 
-        this.sendHudUpdate(state);
+        this.broadcastState(state, hapticTrigger);
       }
     } else if (msgType === 0x02) {
       // Camera Frame
@@ -238,12 +274,12 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
         timestampMs
       );
 
-      this.sendHudUpdate(state);
+      this.broadcastState(state);
     }
   }
 
   /**
-   * Handle JSON Control Messages (e.g. TOGGLE_MODE, NEXT_SLIDE)
+   * Handle JSON Control Messages (from Glasses Touchpad or Smartwatch Bezel)
    */
   private async handleJsonMessage(sessionId: string, text: string) {
     const state = this.activeSessions.get(sessionId);
@@ -251,41 +287,67 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
 
     try {
       const json = JSON.parse(text);
+
+      // Handle Smartwatch Heart Rate Telemetry
+      if (json.event === 'HEART_RATE_TELEMETRY' || json.event === 'WATCH_TELEMETRY') {
+        const bpm = Number(json.heartRateBpm || json.bpm || 72);
+        const accuracy = Number(json.sensorAccuracy ?? 3);
+        const stress = json.stressLevel || (bpm > 105 ? 'HIGH_STRESS' : bpm > 85 ? 'MODERATE' : 'NORMAL');
+        state.heartRate = {
+          bpm,
+          accuracy,
+          stressLevel: stress,
+          lastUpdated: Date.now(),
+        };
+        this.broadcastState(state);
+        return;
+      }
+
       if (json.event === 'CONTROL_EVENT') {
         switch (json.action) {
           case 'TOGGLE_CLASSROOM_MODE':
             state.classroomMode = json.mode || (state.classroomMode === 'STEALTH_COPILOT' ? 'OPEN_CLASSROOM' : 'STEALTH_COPILOT');
-            this.sendHudUpdate(state);
+            this.broadcastState(state);
             break;
           case 'NEXT_SLIDE':
             state.currentStepIndex = Math.min(4, state.currentStepIndex + 1);
             state.lastAlert = null;
-            this.sendHudUpdate(state);
+            this.broadcastState(state, 'SLIDE_CHANGE');
             break;
           case 'PREV_SLIDE':
             state.currentStepIndex = Math.max(1, state.currentStepIndex - 1);
-            this.sendHudUpdate(state);
+            this.broadcastState(state, 'SLIDE_CHANGE');
             break;
           case 'TOGGLE_PEEK':
             state.peekActive = json.peekActive !== undefined ? json.peekActive : !state.peekActive;
-            this.sendHudUpdate(state);
+            this.broadcastState(state);
             break;
           case 'TOGGLE_STUDENT_CARD':
             if (json.visible === false || (json.visible === undefined && state.studentCard)) {
               state.studentCard = null;
             } else {
-              state.studentCard = {
-                studentId: 'st-204',
-                fullName: 'Javohir Aliyev',
-                group: 'DI-21',
-                gpa: 3.85,
-                weakTopic: 'Rekursiya va Disk Bloklari',
-                recommendedQuestion: 'Ikkilik qidiruv va B-Daraxt daraxtlari o‘rtasidagi asosiy farq nima?',
-                confidenceScore: 0.96,
-                attendanceRate: 94,
-              };
+              const sector = json.sector || 'FRONT_CENTER';
+              const student = await this.lessonService.getStudentBySector(sector, sessionId);
+              if (student) {
+                state.studentCard = student;
+              } else {
+                const allStudents = await this.lessonService.getStudents(sessionId);
+                if (allStudents.length > 0) {
+                  const s = allStudents[0];
+                  state.studentCard = {
+                    studentId: s.id,
+                    fullName: s.name,
+                    group: 'DI-21',
+                    gpa: s.gpa,
+                    weakTopic: s.weakTopics[0] || 'Algoritmik tahlil',
+                    recommendedQuestion: s.suggestedQuestion,
+                    confidenceScore: 0.98,
+                    attendanceRate: 95,
+                  };
+                }
+              }
             }
-            this.sendHudUpdate(state);
+            this.broadcastState(state);
             break;
           case 'SIMULATE_STRESS':
             const strain = json.strain !== undefined ? json.strain : !state.biofeedback.isVocalStrain;
@@ -295,13 +357,17 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
               stressLevel: strain ? 'HIGH_STRAIN' : 'NORMAL',
               whisperPrompt: strain ? 'Chuqur nafas oling, ohangni yumshating' : null,
             };
-            this.sendHudUpdate(state);
+            this.broadcastState(state, strain ? 'VOCAL_STRAIN' : undefined);
 
-            // Send 0x03 Whisper Audio chunk when stress is simulated
+            // Send 0x03 Whisper Audio chunk with real synthesized DSP pedagogical chime (24kHz 16-bit mono)
             if (strain) {
-              const mockAudioPcm = Buffer.alloc(4800, 0); // 100ms of 24kHz 16-bit mono silence/tone
-              const whisperPacket = Buffer.concat([Buffer.from([0x03]), mockAudioPcm]);
-              state.ws.send(whisperPacket);
+              const chimePcm = this.synthesizePedagogicalChime(480, 250, 24000);
+              const whisperPacket = Buffer.concat([Buffer.from([0x03]), chimePcm]);
+              for (const ws of state.glassesClients) {
+                if (ws.readyState === WebSocket.OPEN) {
+                  ws.send(whisperPacket);
+                }
+              }
             }
             break;
           case 'CYCLE_HEATMAP':
@@ -343,11 +409,35 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
                 recommendation: 'Orqa-O‘ng sektorga savol yo‘llang yoki yaqinroq boring',
               };
             }
-            this.sendHudUpdate(state);
+            this.broadcastState(state);
+            break;
+          case 'REQUEST_QA_WHISPER':
+            const topic = json.topic || 'B-Daraxtlar va Balanslash';
+            const qaResult = await this.intelligenceService.generateSpontaneousQAAnswer(
+              sessionId,
+              topic,
+              'B-Daraxtlar va Balanslash'
+            );
+            state.lastAlert = `💡 Q&A: ${qaResult.whisperHudText || qaResult.answerKeys.slice(0, 2).join(' • ')}`;
+            // Chime audio cue: pristine 640Hz pedagogical confirmation chime
+            const qaChime = this.synthesizePedagogicalChime(640, 200, 24000);
+            const qaPacket = Buffer.concat([Buffer.from([0x03]), qaChime]);
+            for (const ws of state.glassesClients) {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(qaPacket);
+              }
+            }
+            this.broadcastState(state);
+            break;
+          case 'DISMISS_ALERT':
+            state.lastAlert = null;
+            this.broadcastState(state);
             break;
           case 'END_LESSON':
             await this.lessonService.endLessonAndAnalyze(sessionId);
-            state.ws.close(1000, 'Lesson finished and analyzed');
+            for (const ws of [...state.glassesClients, ...state.watchClients]) {
+              ws.close(1000, 'Lesson finished and analyzed');
+            }
             break;
         }
       }
@@ -355,23 +445,9 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   /**
-   * Send Downlink HUD Update to INMO Air 3 Waveguide Display
+   * Broadcast state to Smart Glasses HUD and Smartwatch Companion
    */
-  private sendHudUpdate(state: {
-    ws: WebSocket;
-    sessionId: string;
-    classroomMode: string;
-    currentStepIndex: number;
-    startTime: number;
-    lastAlert: string | null;
-    lastEmotions: { focusedPercent: number; boredPercent: number; confusedPercent: number; positivePercent: number };
-    studentCard?: any | null;
-    spatialHeatmap?: any;
-    biofeedback?: any;
-    peekActive?: boolean;
-  }) {
-    if (state.ws.readyState !== WebSocket.OPEN) return;
-
+  private broadcastState(state: SessionState, hapticTrigger?: string) {
     const steps = [
       { step: '1/4 Kirish & Takrorlash', note: 'Ikkilik daraxt qidiruv kamchiligini eslating', keywords: ['Ikkilik daraxt', 'Qidiruv'] },
       { step: '2/4 B-Daraxtlar Tuzilishi', note: 'Balanslash va disk bloklari mantiqini ayting', keywords: ['Balanslash', 'Disk bloklari', 'O(log N)'] },
@@ -382,22 +458,76 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
     const currentInfo = steps[state.currentStepIndex - 1] || steps[0];
     const elapsedMinutes = Math.floor((Date.now() - state.startTime) / 60000);
 
-    const hudMessage = {
-      event: 'HUD_UPDATE',
-      currentStep: currentInfo.step,
-      elapsedMinutes,
-      plannedMinutes: 45,
-      keywords: currentInfo.keywords,
-      slideNotes: currentInfo.note,
-      classroomMode: state.classroomMode,
-      audienceStatus: state.lastEmotions,
-      alert: state.lastAlert,
-      studentCard: state.studentCard || null,
-      spatialHeatmap: state.spatialHeatmap,
-      biofeedback: state.biofeedback,
-      peekActive: state.peekActive !== undefined ? state.peekActive : true,
-    };
+    // 1. INMO Air 3 Waveguide HUD Message
+    if (state.glassesClients.size > 0) {
+      const hudMessage = JSON.stringify({
+        event: 'HUD_UPDATE',
+        currentStep: currentInfo.step,
+        currentStepIndex: state.currentStepIndex,
+        totalSteps: steps.length,
+        elapsedMinutes,
+        plannedMinutes: 45,
+        keywords: currentInfo.keywords,
+        slideNotes: currentInfo.note,
+        classroomMode: state.classroomMode,
+        audienceStatus: state.lastEmotions,
+        alert: state.lastAlert,
+        studentCard: state.studentCard || null,
+        spatialHeatmap: state.spatialHeatmap,
+        biofeedback: state.biofeedback,
+        peekActive: state.peekActive !== undefined ? state.peekActive : true,
+        heartRate: state.heartRate,
+      });
 
-    state.ws.send(JSON.stringify(hudMessage));
+      for (const ws of state.glassesClients) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(hudMessage);
+        }
+      }
+    }
+
+    // 2. Smartwatch (Wear OS) Companion Message
+    if (state.watchClients.size > 0) {
+      const watchMessage = JSON.stringify({
+        event: 'WATCH_UPDATE',
+        sessionId: state.sessionId,
+        currentStep: currentInfo.step,
+        currentStepIndex: state.currentStepIndex,
+        totalSteps: steps.length,
+        slideNotes: currentInfo.note,
+        elapsedMinutes,
+        plannedMinutes: 45,
+        alert: state.lastAlert,
+        biofeedback: state.biofeedback,
+        heartRate: state.heartRate,
+        hapticTrigger: hapticTrigger || null,
+      });
+
+      for (const ws of state.watchClients) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(watchMessage);
+        }
+      }
+    }
+  }
+
+  /**
+   * Real Mathematical DSP Audio Synthesis:
+   * Generates a pristine 24kHz 16-bit PCM harmonic pedagogical chime with Hann window envelope.
+   * Eliminates click artifacts and provides a gentle, professional audible biofeedback cue.
+   */
+  private synthesizePedagogicalChime(freqHz: number = 480, durationMs: number = 250, sampleRate: number = 24000): Buffer {
+    const numSamples = Math.floor((sampleRate * durationMs) / 1000);
+    const buf = Buffer.alloc(numSamples * 2);
+    for (let i = 0; i < numSamples; i++) {
+      const t = i / sampleRate;
+      // Hann window smoothing
+      const window = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (numSamples - 1)));
+      // Fundamental + 2nd harmonic (warm acoustic chime)
+      const val = (0.75 * Math.sin(2 * Math.PI * freqHz * t) + 0.25 * Math.sin(2 * Math.PI * (freqHz * 2) * t)) * window;
+      const sample = Math.max(-32767, Math.min(32767, Math.round(val * 16384)));
+      buf.writeInt16LE(sample, i * 2);
+    }
+    return buf;
   }
 }

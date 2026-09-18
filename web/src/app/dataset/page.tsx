@@ -21,14 +21,14 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { DatasetItem, DatasetType } from '@/lib/types';
-import { mockDatasetItems } from '@/lib/mockData';
 import { getDatasetItems, exportDatasetToJsonl } from '@/lib/api';
 
 export default function DatasetFactoryPage() {
-  const [items, setItems] = useState<DatasetItem[]>(mockDatasetItems);
+  const [items, setItems] = useState<DatasetItem[]>([]);
   const [filterType, setFilterType] = useState<'ALL' | DatasetType>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedItem, setSelectedItem] = useState<DatasetItem | null>(mockDatasetItems[0]);
+  const [selectedItem, setSelectedItem] = useState<DatasetItem | null>(null);
+  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [exportNotification, setExportNotification] = useState<string | null>(null);
 
@@ -45,6 +45,8 @@ export default function DatasetFactoryPage() {
         }
       } catch (err) {
         console.error('Failed to load dataset:', err);
+      } finally {
+        setLoading(false);
       }
     }
     loadDataset();
@@ -256,16 +258,26 @@ export default function DatasetFactoryPage() {
             </h3>
 
             <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-2">
-              {filteredItems.map((item) => {
-                const isSelected = selectedItem?.id === item.id;
-                let typeBadge = { label: 'Audio', bg: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' };
-                if (item.datasetType === 'VISION_EMOTION') {
-                  typeBadge = { label: 'Vision Kadr', bg: 'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300' };
-                } else if (item.datasetType === 'AUDIO_TONE') {
-                  typeBadge = { label: 'Ohang', bg: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300' };
-                } else if (item.datasetType === 'DRIFT_TEXT') {
-                  typeBadge = { label: 'Drift Matn', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' };
-                }
+              {loading ? (
+                <div className="py-12 flex flex-col items-center justify-center space-y-2">
+                  <div className="w-6 h-6 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin"></div>
+                  <span className="text-xs text-zinc-500">Dataset yuklanmoqda...</span>
+                </div>
+              ) : filteredItems.length === 0 ? (
+                <div className="py-12 text-center text-zinc-500 text-xs border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+                  Hozircha saqlangan dataset namunalari mavjud emas. INMO Air 3 ko‘zoynagi orqali dars o‘tkazilganda audio va kadrlar avtomatik yig‘iladi.
+                </div>
+              ) : (
+                filteredItems.map((item) => {
+                  const isSelected = selectedItem?.id === item.id;
+                  let typeBadge = { label: 'Audio', bg: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' };
+                  if (item.datasetType === 'VISION_EMOTION') {
+                    typeBadge = { label: 'Vision Kadr', bg: 'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300' };
+                  } else if (item.datasetType === 'AUDIO_TONE') {
+                    typeBadge = { label: 'Ohang', bg: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300' };
+                  } else if (item.datasetType === 'DRIFT_TEXT') {
+                    typeBadge = { label: 'Drift Matn', bg: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' };
+                  }
 
                 return (
                   <button
@@ -311,7 +323,7 @@ export default function DatasetFactoryPage() {
                     </div>
                   </button>
                 );
-              })}
+              }))}
             </div>
           </div>
 

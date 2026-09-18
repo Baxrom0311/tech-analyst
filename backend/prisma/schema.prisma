@@ -320,3 +320,24 @@ model DatasetItem {
 
   @@index([sessionId, datasetType])
 }
+
+// -------------------------------------------------------------
+// TALABA KOGNITIV PROFILI ("XOTIRA SUPERKUCHI")
+// -------------------------------------------------------------
+
+model StudentProfile {
+  id                String   @id @default(uuid())
+  studentCode       String   @unique
+  fullName          String
+  groupName         String
+  gpa               Float    @default(3.5)
+  classroomSector   String
+  weakTopics        Json
+  suggestedQuestion String
+  lastInteraction   String   @default("Dars boshida")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([groupName, classroomSector])
+}
+

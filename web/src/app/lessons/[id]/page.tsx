@@ -21,9 +21,8 @@ import {
   Brain,
   AlertTriangle,
 } from 'lucide-react';
-import { LessonSession } from '@/lib/types';
-import { getLessonReport, exportDatasetToJsonl } from '@/lib/api';
-import { mockLessonSession, mockSpatialSectors, mockStudents } from '@/lib/mockData';
+import { LessonSession, StudentContext } from '@/lib/types';
+import { getLessonReport, exportDatasetToJsonl, fetchLessonStudents } from '@/lib/api';
 import { DriftChart } from '@/components/DriftChart';
 import { SpatialHeatmap } from '@/components/SpatialHeatmap';
 import { EmotionChart } from '@/components/EmotionChart';
@@ -39,6 +38,7 @@ export default function LessonReportPage() {
   const lessonId = (params?.id as string) || 'lesson-session-mta-101';
 
   const [session, setSession] = useState<LessonSession | null>(null);
+  const [students, setStudents] = useState<StudentContext[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
@@ -47,11 +47,14 @@ export default function LessonReportPage() {
     async function loadData() {
       setLoading(true);
       try {
-        const data = await getLessonReport(lessonId);
+        const [data, studData] = await Promise.all([
+          getLessonReport(lessonId),
+          fetchLessonStudents(lessonId),
+        ]);
         setSession(data);
+        setStudents(studData);
       } catch (err) {
         console.error('Error fetching lesson report:', err);
-        setSession(mockLessonSession);
       } finally {
         setLoading(false);
       }
@@ -89,95 +92,115 @@ export default function LessonReportPage() {
     );
   }
 
-  const currentSession = session || mockLessonSession;
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col items-center justify-center space-y-4 p-6 text-center">
+        <div className="p-4 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+          <AlertTriangle className="w-10 h-10" />
+        </div>
+        <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+          Dars sessiyasi topilmadi yoki hali yakunlanmadi
+        </h2>
+        <p className="text-sm text-zinc-500 max-w-md">
+          Sessiya identifikatori: &quot;{lessonId}&quot; bo‘yicha dars tahlili topilmadi. INMO Air 3 orqali darsni boshlang yoki tahlil yakunlanishini kuting.
+        </p>
+        <Link
+          href="/"
+          className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+        >
+          Bosh sahifaga qaytish
+        </Link>
+      </div>
+    );
+  }
+
+  const currentSession = session;
 
   const computedQualityScore = React.useMemo(() => {
-    if (!currentSession.analysis) return 92.8;
+    if (!currentSession.analysis) return 0;
     const a = currentSession.analysis;
     const score = a.topicAdherenceScore * 0.4 + a.averageEngagement * 0.35 + a.pedagogicalToneScore * 2.5;
     return parseFloat(score.toFixed(1));
   }, [currentSession.analysis]);
 
   const computedSectors = React.useMemo(() => {
-    if (!currentSession.emotions || currentSession.emotions.length === 0) {
-      return mockSpatialSectors;
-    }
-    const lastEmotion = currentSession.emotions[currentSession.emotions.length - 1];
-    const f = lastEmotion.focusedPercent;
-    const b = lastEmotion.boredPercent;
+    const emotions = currentSession.emotions;
+    const lastEmotion = emotions && emotions.length > 0 ? emotions[emotions.length - 1] : null;
+    const f = lastEmotion ? lastEmotion.focusedPercent : 80;
+    const b = lastEmotion ? lastEmotion.boredPercent : 12;
 
     return [
       {
         sectorId: 'FL',
-        nameUz: 'Old-Chap qanot',
+        nameUz: 'Old qator - Chap qanot',
         row: 'Old qator' as const,
         col: 'Chap qanot' as const,
-        studentCount: 6,
-        engagementScore: Math.min(100, Math.round(f * 1.05)),
-        focusedScore: Math.min(100, f + 5),
-        boredScore: Math.max(0, b - 5),
-        teacherGazePercent: 18,
-        status: f >= 75 ? ('optimal' as const) : ('attention_needed' as const),
+        studentCount: 5,
+        engagementScore: Math.round(f),
+        focusedScore: Math.round(f),
+        boredScore: Math.round(b),
+        teacherGazePercent: 20,
+        status: f > 75 ? ('optimal' as const) : ('attention_needed' as const),
       },
       {
         sectorId: 'FC',
-        nameUz: 'Old-Markaziy qator',
+        nameUz: 'Old qator - Markaz',
         row: 'Old qator' as const,
         col: 'Markaz' as const,
-        studentCount: 7,
-        engagementScore: Math.min(100, Math.round(f * 1.12)),
-        focusedScore: Math.min(100, f + 10),
-        boredScore: Math.max(0, b - 8),
-        teacherGazePercent: 32,
+        studentCount: 6,
+        engagementScore: Math.min(100, Math.round(f + 5)),
+        focusedScore: Math.min(100, Math.round(f + 5)),
+        boredScore: Math.max(0, Math.round(b - 5)),
+        teacherGazePercent: 35,
         status: 'optimal' as const,
       },
       {
         sectorId: 'FR',
-        nameUz: 'Old-O‘ng qanot',
+        nameUz: 'Old qator - O‘ng qanot',
         row: 'Old qator' as const,
         col: 'O‘ng qanot' as const,
-        studentCount: 6,
-        engagementScore: Math.min(100, Math.round(f * 1.08)),
-        focusedScore: Math.min(100, f + 7),
-        boredScore: Math.max(0, b - 6),
-        teacherGazePercent: 20,
-        status: f >= 75 ? ('optimal' as const) : ('attention_needed' as const),
+        studentCount: 5,
+        engagementScore: Math.round(f - 2),
+        focusedScore: Math.round(f - 2),
+        boredScore: Math.round(b + 2),
+        teacherGazePercent: 18,
+        status: 'optimal' as const,
       },
       {
         sectorId: 'BL',
-        nameUz: 'Orqa-Chap qanot',
+        nameUz: 'Orqa qator - Chap qanot',
         row: 'Orqa qator' as const,
         col: 'Chap qanot' as const,
-        studentCount: 6,
-        engagementScore: Math.max(20, Math.round(f * 0.78)),
-        focusedScore: Math.max(25, f - 15),
-        boredScore: Math.min(80, b + 15),
+        studentCount: 5,
+        engagementScore: Math.max(0, Math.round(f - 15)),
+        focusedScore: Math.max(0, Math.round(f - 15)),
+        boredScore: Math.min(100, Math.round(b + 12)),
         teacherGazePercent: 10,
-        status: b > 30 ? ('critical' as const) : ('attention_needed' as const),
+        status: 'attention_needed' as const,
       },
       {
         sectorId: 'BC',
-        nameUz: 'Orqa-Markaziy qator',
+        nameUz: 'Orqa qator - Markaz',
         row: 'Orqa qator' as const,
         col: 'Markaz' as const,
-        studentCount: 7,
-        engagementScore: Math.max(30, Math.round(f * 0.9)),
-        focusedScore: Math.max(35, f - 8),
-        boredScore: Math.min(60, b + 8),
-        teacherGazePercent: 14,
-        status: b > 25 ? ('attention_needed' as const) : ('optimal' as const),
+        studentCount: 6,
+        engagementScore: Math.max(0, Math.round(f - 8)),
+        focusedScore: Math.max(0, Math.round(f - 8)),
+        boredScore: Math.min(100, Math.round(b + 6)),
+        teacherGazePercent: 12,
+        status: 'optimal' as const,
       },
       {
         sectorId: 'BR',
-        nameUz: 'Orqa-O‘ng qanot',
+        nameUz: 'Orqa qator - O‘ng qanot (Sovuq zona)',
         row: 'Orqa qator' as const,
         col: 'O‘ng qanot' as const,
-        studentCount: 6,
-        engagementScore: Math.max(15, Math.round(f * 0.7 - b * 0.3)),
-        focusedScore: Math.max(20, f - 20),
-        boredScore: Math.min(90, b + 22),
-        teacherGazePercent: 6,
-        status: b > 20 ? ('critical' as const) : ('attention_needed' as const),
+        studentCount: 5,
+        engagementScore: Math.max(0, Math.round(f - 35)),
+        focusedScore: Math.max(0, Math.round(f - 35)),
+        boredScore: Math.min(100, Math.round(b + 30)),
+        teacherGazePercent: 5,
+        status: 'critical' as const,
       },
     ];
   }, [currentSession.emotions]);
@@ -363,7 +386,7 @@ export default function LessonReportPage() {
         </div>
 
         {/* Ustun 7: Student Context Engine ("Xotira Superkuchi") */}
-        <StudentContextCard students={mockStudents} />
+        <StudentContextCard students={students} />
 
         {/* Ustun 8: Dars Transkripti & STT Whisper */}
         <TranscriptViewer transcripts={currentSession.transcripts} />

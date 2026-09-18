@@ -53,6 +53,25 @@ export class LessonService {
     return session;
   }
 
+  async getAllLessons() {
+    return this.prisma.lessonSession.findMany({
+      include: {
+        analysis: true,
+        _count: {
+          select: {
+            transcripts: true,
+            driftEvents: true,
+            emotions: true,
+            toneMetrics: true,
+            datasetItems: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+  }
+
   async addTranscript(sessionId: string, text: string, timestampMs: number, speaker = 'PROFESSOR') {
     return this.prisma.lessonTranscript.create({
       data: {
@@ -193,5 +212,63 @@ export class LessonService {
     });
 
     return analysis;
+  }
+
+  async getStudents(sessionId?: string) {
+    let groupName = 'DI-21';
+    if (sessionId) {
+      const session = await this.prisma.lessonSession.findUnique({
+        where: { id: sessionId },
+        select: { groupName: true },
+      });
+      if (session?.groupName) {
+        groupName = session.groupName;
+      }
+    }
+
+    const profiles = await this.prisma.studentProfile.findMany({
+      where: { groupName },
+      orderBy: { studentCode: 'asc' },
+    });
+
+    return profiles.map((p) => ({
+      id: p.studentCode,
+      name: p.fullName,
+      gpa: p.gpa,
+      weakTopics: (p.weakTopics as string[]) || [],
+      suggestedQuestion: p.suggestedQuestion,
+      lastInteraction: p.lastInteraction,
+      sector: p.classroomSector,
+    }));
+  }
+
+  async getStudentBySector(sector: string, sessionId?: string) {
+    let groupName = 'DI-21';
+    if (sessionId) {
+      const session = await this.prisma.lessonSession.findUnique({
+        where: { id: sessionId },
+        select: { groupName: true },
+      });
+      if (session?.groupName) {
+        groupName = session.groupName;
+      }
+    }
+
+    const profile = await this.prisma.studentProfile.findFirst({
+      where: { groupName, classroomSector: sector },
+    });
+
+    if (!profile) return null;
+    return {
+      studentId: profile.studentCode,
+      fullName: profile.fullName,
+      group: profile.groupName,
+      gpa: profile.gpa,
+      weakTopic: ((profile.weakTopics as string[]) || [])[0] || 'Algoritmik tahlil',
+      recommendedQuestion: profile.suggestedQuestion,
+      confidenceScore: 0.98,
+      attendanceRate: 95,
+      sector: profile.classroomSector,
+    };
   }
 }

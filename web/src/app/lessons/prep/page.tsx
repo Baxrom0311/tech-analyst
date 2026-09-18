@@ -18,8 +18,7 @@ import {
   ChevronRight,
   AlertCircle,
 } from 'lucide-react';
-import { PresentationSlide, LessonPlan } from '@/lib/types';
-import { mockSlides } from '@/lib/mockData';
+import { PresentationSlide } from '@/lib/types';
 import { GlassesHUDPreview } from '@/components/GlassesHUDPreview';
 import { parsePresentationFile, startLesson } from '@/lib/api';
 
@@ -28,11 +27,8 @@ export default function LessonPrepPage() {
 
   const [dragActive, setDragActive] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadedFile, setUploadedFile] = useState<{ name: string; size: string } | null>({
-    name: 'B_Trees_and_Balancing_Lecture_04.pptx',
-    size: '4.8 MB',
-  });
-  const [slides, setSlides] = useState<PresentationSlide[]>(mockSlides);
+  const [uploadedFile, setUploadedFile] = useState<{ name: string; size: string } | null>(null);
+  const [slides, setSlides] = useState<PresentationSlide[]>([]);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
 
   // Lesson configurations
@@ -229,11 +225,11 @@ export default function LessonPrepPage() {
         {/* Section 3: Smart Glasses HUD Preview (Live Simulation) */}
         <GlassesHUDPreview
           currentTopic={topicTitle}
-          currentStep={`${activeSlideIndex + 1}-slayd: ${activeSlide?.title || 'Mavzu'}`}
-          remainingMinutes={activeSlide?.estimatedMinutes || 10}
-          keywords={activeSlide?.keywords || []}
-          activeFormula={activeSlide?.formulas[0] || 'T_access = T_seek + T_rot'}
-          whisperAlert={activeSlide?.notesForHUD || 'Reja bo‘yicha tushuntirishni davom ettiring.'}
+          currentStep={activeSlide ? `${activeSlideIndex + 1}-slayd: ${activeSlide.title}` : 'Taqdimot kutilmoqda'}
+          remainingMinutes={activeSlide?.estimatedMinutes || 45}
+          keywords={activeSlide?.keywords || ['Sillabus', 'Mavzu', 'Reja']}
+          activeFormula={activeSlide?.formulas?.[0] || 'O(log N)'}
+          whisperAlert={activeSlide?.notesForHUD || 'Taqdimot yuklangandan so‘ng bu yerda aqlli ko‘rsatmalar aks etadi.'}
         />
 
         {/* Section 4: Slide Grid & Generated Keywords Viewer */}
@@ -254,50 +250,56 @@ export default function LessonPrepPage() {
             </div>
 
             <span className="text-xs font-bold text-zinc-500">
-              Jami: {slides.length} ta slayd ({slides.reduce((a, b) => a + b.estimatedMinutes, 0)} daqiqa)
+              Jami: {slides.length} ta slayd ({slides.reduce((a, b) => a + (b.estimatedMinutes || 0), 0)} daqiqa)
             </span>
           </div>
 
           {/* Slide list horizontal tabs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            {slides.map((sl, idx) => {
-              const isSelected = idx === activeSlideIndex;
-              return (
-                <button
-                  key={sl.slideNumber}
-                  type="button"
-                  onClick={() => setActiveSlideIndex(idx)}
-                  className={`p-4 rounded-xl border text-left transition-all relative ${
-                    isSelected
-                      ? 'bg-indigo-50/70 dark:bg-indigo-950/50 border-indigo-500 ring-2 ring-indigo-500/20 shadow-md'
-                      : 'bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs mb-2">
-                    <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                      #{sl.slideNumber}-slayd
-                    </span>
-                    <span className="text-[10px] text-zinc-400 flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> {sl.estimatedMinutes} daq
-                    </span>
-                  </div>
-                  <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 line-clamp-2 mb-2">
-                    {sl.title}
-                  </h4>
-                  <div className="flex flex-wrap gap-1">
-                    {sl.keywords.slice(0, 2).map((k, ki) => (
-                      <span
-                        key={ki}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
-                      >
-                        {k}
+          {slides.length === 0 ? (
+            <div className="py-10 text-center text-xs text-zinc-500 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+              Hozircha taqdimot yuklanmadi. Yuqoridagi maydonga PPTX yoki PDF faylni yuklang.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              {slides.map((sl, idx) => {
+                const isSelected = idx === activeSlideIndex;
+                return (
+                  <button
+                    key={sl.slideNumber}
+                    type="button"
+                    onClick={() => setActiveSlideIndex(idx)}
+                    className={`p-4 rounded-xl border text-left transition-all relative ${
+                      isSelected
+                        ? 'bg-indigo-50/70 dark:bg-indigo-950/50 border-indigo-500 ring-2 ring-indigo-500/20 shadow-md'
+                        : 'bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs mb-2">
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                        #{sl.slideNumber}-slayd
                       </span>
-                    ))}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                      <span className="text-[10px] text-zinc-400 flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> {sl.estimatedMinutes} daq
+                      </span>
+                    </div>
+                    <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100 line-clamp-2 mb-2">
+                      {sl.title}
+                    </h4>
+                    <div className="flex flex-wrap gap-1">
+                      {sl.keywords.slice(0, 2).map((k, ki) => (
+                        <span
+                          key={ki}
+                          className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                        >
+                          {k}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Selected slide detailed view */}
           {activeSlide && (

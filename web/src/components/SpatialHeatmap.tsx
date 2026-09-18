@@ -3,20 +3,35 @@
 import React, { useState } from 'react';
 import { Grid, Eye, Users, AlertCircle, Sparkles, MapPin } from 'lucide-react';
 import { SpatialSectorData } from '@/lib/types';
-import { mockSpatialSectors } from '@/lib/mockData';
 
 interface SpatialHeatmapProps {
   sectors?: SpatialSectorData[];
 }
 
+const defaultSectors: SpatialSectorData[] = [
+  { sectorId: 'FL', nameUz: 'Old-Chap qanot', row: 'Old qator', col: 'Chap qanot', studentCount: 5, engagementScore: 80, focusedScore: 80, boredScore: 10, teacherGazePercent: 20, status: 'optimal' },
+  { sectorId: 'FC', nameUz: 'Old-Markaziy qator', row: 'Old qator', col: 'Markaz', studentCount: 6, engagementScore: 90, focusedScore: 90, boredScore: 5, teacherGazePercent: 35, status: 'optimal' },
+  { sectorId: 'FR', nameUz: 'Old-O‘ng qanot', row: 'Old qator', col: 'O‘ng qanot', studentCount: 5, engagementScore: 82, focusedScore: 82, boredScore: 10, teacherGazePercent: 18, status: 'optimal' },
+  { sectorId: 'BL', nameUz: 'Orqa-Chap qanot', row: 'Orqa qator', col: 'Chap qanot', studentCount: 5, engagementScore: 65, focusedScore: 65, boredScore: 25, teacherGazePercent: 10, status: 'attention_needed' },
+  { sectorId: 'BC', nameUz: 'Orqa-Markaziy qator', row: 'Orqa qator', col: 'Markaz', studentCount: 6, engagementScore: 75, focusedScore: 75, boredScore: 15, teacherGazePercent: 12, status: 'optimal' },
+  { sectorId: 'BR', nameUz: 'Orqa-O‘ng qanot', row: 'Orqa qator', col: 'O‘ng qanot', studentCount: 5, engagementScore: 45, focusedScore: 45, boredScore: 45, teacherGazePercent: 5, status: 'critical' },
+];
+
 export const SpatialHeatmap: React.FC<SpatialHeatmapProps> = ({
-  sectors = mockSpatialSectors,
+  sectors = [],
 }) => {
-  const [selectedSector, setSelectedSector] = useState<SpatialSectorData>(sectors[0]);
+  const activeSectors = sectors.length > 0 ? sectors : defaultSectors;
+  const [selectedSector, setSelectedSector] = useState<SpatialSectorData>(activeSectors[0]);
+
+  React.useEffect(() => {
+    if (sectors.length > 0) {
+      setSelectedSector(sectors[0]);
+    }
+  }, [sectors]);
 
   // Split into rows
-  const backRow = sectors.filter((s) => s.row === 'Orqa qator');
-  const frontRow = sectors.filter((s) => s.row === 'Old qator');
+  const backRow = activeSectors.filter((s) => s.row === 'Orqa qator');
+  const frontRow = activeSectors.filter((s) => s.row === 'Old qator');
 
   const getHeatmapColor = (score: number) => {
     if (score >= 80) return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25';

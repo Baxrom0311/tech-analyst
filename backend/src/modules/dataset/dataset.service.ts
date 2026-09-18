@@ -73,22 +73,39 @@ export class DatasetService {
   }
 
   /**
-   * Export all collected samples into HuggingFace JSONL format
+   * Fetch all dataset items from PostgreSQL
+   */
+  async getAllDatasetItems(sessionId?: string) {
+    return this.prisma.datasetItem.findMany({
+      where: sessionId ? { sessionId } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  /**
+   * Export all collected samples to HuggingFace JSONL format
    */
   async exportDatasetToJsonl(sessionId?: string): Promise<string> {
     const items = await this.prisma.datasetItem.findMany({
       where: sessionId ? { sessionId } : undefined,
+      orderBy: { createdAt: 'asc' },
     });
 
     const exportPath = path.join(this.storageDir, `export_${Date.now()}.jsonl`);
-    const writeStream = fs.createWriteStream(exportPath, { flags: 'a' });
+    const lines = items.map((item) =>
+      JSON.stringify({
+        id: item.id,
+        sessionId: item.sessionId,
+        datasetType: item.datasetType,
+        mediaUrl: item.mediaUrl,
+        annotation: item.annotation,
+        createdAt: item.createdAt,
+      })
+    );
 
-    for (const item of items) {
-      writeStream.write(JSON.stringify(item) + '\n');
-    }
-
-    writeStream.end();
-    this.logger.log(`Dataset exported to: ${exportPath}`);
+    fs.writeFileSync(exportPath, lines.join('\n'));
+    this.logger.log(`Exported ${items.length} dataset items to: ${exportPath}`);
     return exportPath;
   }
 }

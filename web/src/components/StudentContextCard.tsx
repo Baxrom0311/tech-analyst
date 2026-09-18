@@ -1,18 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserCheck, Sparkles, MessageSquareQuote, GraduationCap, MapPin } from 'lucide-react';
 import { StudentContext } from '@/lib/types';
-import { mockStudents } from '@/lib/mockData';
 
 interface StudentContextCardProps {
   students?: StudentContext[];
 }
 
 export const StudentContextCard: React.FC<StudentContextCardProps> = ({
-  students = mockStudents,
+  students = [],
 }) => {
-  const [activeStudent, setActiveStudent] = useState<StudentContext>(students[0]);
+  const [activeStudent, setActiveStudent] = useState<StudentContext | null>(students[0] || null);
+
+  useEffect(() => {
+    if (students.length > 0 && (!activeStudent || !students.some((s) => s.id === activeStudent.id))) {
+      setActiveStudent(students[0]);
+    }
+  }, [students, activeStudent]);
+
+  if (students.length === 0) {
+    return (
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xs">
+        <div className="flex items-center gap-2 mb-3">
+          <span className="p-2 rounded-xl bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400">
+            <UserCheck className="w-5 h-5" />
+          </span>
+          <div>
+            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              6. &quot;Xotira Superkuchi&quot; — Talabalar Konteksti (Student Context Engine)
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              O‘qituvchi talabaga qaraganda Smart Glasses da ko‘rinadigan shaxsiy GPA, zaif mavzular va mos savollar
+            </p>
+          </div>
+        </div>
+        <p className="text-xs text-zinc-500 py-6 text-center border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+          Ushbu dars guruhi uchun talabalar kognitiv profillari topilmadi.
+        </p>
+      </div>
+    );
+  }
+
+  const currentStudent = activeStudent || students[0];
 
   return (
     <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xs">
@@ -32,7 +62,7 @@ export const StudentContextCard: React.FC<StudentContextCardProps> = ({
         </div>
 
         <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-100 dark:bg-violet-950 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
-          5 nafar talaba profili
+          {students.length} nafar talaba profili
         </span>
       </div>
 
@@ -40,7 +70,7 @@ export const StudentContextCard: React.FC<StudentContextCardProps> = ({
         {/* Student list */}
         <div className="space-y-2">
           {students.map((stud) => {
-            const isSelected = stud.id === activeStudent.id;
+            const isSelected = stud.id === currentStudent.id;
             return (
               <button
                 key={stud.id}
@@ -82,26 +112,26 @@ export const StudentContextCard: React.FC<StudentContextCardProps> = ({
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3 mb-4">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-xl bg-violet-600 text-white flex items-center justify-center text-base font-bold shadow-md">
-                  {activeStudent.name.slice(0, 2).toUpperCase()}
+                  {currentStudent.name.slice(0, 2).toUpperCase()}
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                    {activeStudent.name}
+                    {currentStudent.name}
                   </h4>
                   <div className="text-xs text-zinc-500 flex items-center gap-2 mt-0.5">
                     <span className="font-semibold text-violet-600 dark:text-violet-400">
-                      Akademik GPA: {activeStudent.gpa}
+                      Akademik GPA: {currentStudent.gpa}
                     </span>
                     <span>•</span>
                     <span className="flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-zinc-400" /> Sektor: {activeStudent.sector}
+                      <MapPin className="w-3 h-3 text-zinc-400" /> Sektor: {currentStudent.sector}
                     </span>
                   </div>
                 </div>
               </div>
 
               <span className="text-[11px] font-medium text-zinc-500">
-                Oxirgi holat: {activeStudent.lastInteraction}
+                Oxirgi holat: {currentStudent.lastInteraction}
               </span>
             </div>
 
@@ -111,7 +141,7 @@ export const StudentContextCard: React.FC<StudentContextCardProps> = ({
                 Talabaning oldingi darslardagi zaif mavzulari:
               </div>
               <div className="flex flex-wrap gap-2">
-                {activeStudent.weakTopics.map((topic, i) => (
+                {currentStudent.weakTopics.map((topic, i) => (
                   <span
                     key={i}
                     className="px-2.5 py-1 rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/40 text-red-700 dark:text-red-300 text-xs font-medium"
@@ -129,7 +159,7 @@ export const StudentContextCard: React.FC<StudentContextCardProps> = ({
                 <span>O‘qituvchiga tavsiya etilgan individual savol (Smart Glasses eslatmasi):</span>
               </div>
               <p className="text-xs text-zinc-800 dark:text-zinc-200 italic font-medium leading-relaxed">
-                &quot;{activeStudent.suggestedQuestion}&quot;
+                &quot;{currentStudent.suggestedQuestion}&quot;
               </p>
             </div>
           </div>

@@ -51,10 +51,10 @@ fun GlassHudOverlay(
     onToggleStudentCard: () -> Unit = {},
     onToggleStress: () -> Unit = {}
 ) {
-    // Silliq Peek animatsiyasi: o'qituvchi markazga (auditoriyaga) qaraganda 100% shaffoflikka yaqin
+    // Silliq Peek animatsiyasi: o'qituvchi markazga (auditoriyaga) qaraganda 100% to'liq shaffof (Micro-OLED piksellari o'chadi)
     val animatedHudAlpha by animateFloatAsState(
-        targetValue = if (isPeekActive) 1f else 0.05f,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        targetValue = if (isPeekActive) 1f else 0.0f,
+        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
         label = "hudPeekAlpha"
     )
 
@@ -73,7 +73,7 @@ fun GlassHudOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (isPeekActive) 0.28f else 0.0f))
+            .background(Color.Transparent)
             .clickable { onTogglePeek() }
     ) {
         // --- 1. BIOFEEDBACK STRESS GUARD: TINCHLANTIRUVCHI KO'K RAMKA ---
@@ -332,6 +332,29 @@ private fun TopStatusBar(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
+
+            if (state.heartRate.bpm > 0f) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF1E293B).copy(alpha = 0.8f))
+                        .border(
+                            1.dp,
+                            if (state.heartRate.bpm > 105f) Color(0xFFFF5252) else Color(0xFF00E676),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "❤️ ${state.heartRate.bpm.toInt()} BPM",
+                        color = if (state.heartRate.bpm > 105f) Color(0xFFFF5252) else Color(0xFF69F0AE),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
         // Rejim va Aloqa Holati
