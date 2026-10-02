@@ -93,7 +93,7 @@ export default function DashboardPage() {
               </span>
               <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                INMO Air 3 & Wear OS Soat: Online
+                INMO Air 3 Smart Glasses: Online
               </span>
             </div>
 
@@ -102,7 +102,7 @@ export default function DashboardPage() {
             </h1>
 
             <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-              Smart Glasses va Smartwatch orqali dars jarayonini real-time tahlil qiling: Sillabus bo‘yicha mavzuga muvofiqlik (Drift), 6 ta sektor bo‘yicha fazoviy issiqlik xaritasi, talabalar yuz emotsiyalari va OTM sifat indeksi.
+              INMO Air 3 Smart Glasses orqali dars jarayonini real-time tahlil qiling: Sillabus bo‘yicha mavzuga muvofiqlik (Drift), 6 ta sektor bo‘yicha fazoviy issiqlik xaritasi, talabalar yuz emotsiyalari va OTM sifat indeksi.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -188,7 +188,7 @@ export default function DashboardPage() {
                 Oxirgi O‘tkazilgan Darslar va Tahlillar
               </h2>
               <p className="text-xs text-zinc-500 mt-0.5">
-                INMO Air 3 ko‘zoynagi va Wear OS soati orqali qayd etilgan dars mashg‘ulotlari
+                INMO Air 3 aqlli ko‘zoynagi orqali qayd etilgan dars mashg‘ulotlari
               </p>
             </div>
 
@@ -330,7 +330,7 @@ export default function DashboardPage() {
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">
               <span className="font-bold text-teal-600 dark:text-teal-400">4. Biofeedback Stress Guard</span>
               <p className="text-zinc-600 dark:text-zinc-400 text-[11px]">
-                Ovoz tarangligi va WPM tempini nazorat qilib, karnayga &quot;Nafas oling&quot; deb pichirlash va soatda tebranish.
+                Ovoz tarangligi va WPM tempini nazorat qilib, ko‘zoynak karnayiga &quot;Nafas oling&quot; deb pichirlash va HUD vizual ko‘k nurli ramka.
               </p>
             </div>
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">

@@ -129,15 +129,7 @@ data class HudUpdateState(
     val spatialHeatmap: SpatialHeatmapState = SpatialHeatmapState(),
     val biofeedback: BiofeedbackState = BiofeedbackState(),
     val peekActive: Boolean = true, // By default HUD starts visible or peek-triggered
-    val gazeTarget: String = "AUDIENCE", // "AUDIENCE" | "TOP_RIGHT_HUD" | "BLACKBOARD"
-    val heartRate: HeartRateTelemetryState = HeartRateTelemetryState()
-)
-
-data class HeartRateTelemetryState(
-    val bpm: Float = 0f,
-    val accuracy: Int = 3,
-    val stressLevel: String = "NORMAL",
-    val lastUpdated: Long = 0L
+    val gazeTarget: String = "AUDIENCE" // "AUDIENCE" | "TOP_RIGHT_HUD" | "BLACKBOARD"
 )
 
 data class AudienceStatusState(

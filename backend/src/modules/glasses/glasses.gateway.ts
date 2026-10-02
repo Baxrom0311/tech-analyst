@@ -15,7 +15,6 @@ import { GeminiLiveService } from '../ai/gemini-live.service';
 export interface SessionState {
   sessionId: string;
   glassesClients: Set<WebSocket>;
-  watchClients: Set<WebSocket>;
   classroomMode: 'STEALTH_COPILOT' | 'OPEN_CLASSROOM';
   currentStepIndex: number;
   audioBuffer: Buffer[];
@@ -27,12 +26,6 @@ export interface SessionState {
   spatialHeatmap: any;
   biofeedback: any;
   peekActive: boolean;
-  heartRate: {
-    bpm: number;
-    accuracy: number;
-    stressLevel: string;
-    lastUpdated: number;
-  };
 }
 
 @WebSocketGateway({ path: '/glasses/stream' })
@@ -43,7 +36,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   server: Server;
 
   private activeSessions = new Map<string, SessionState>();
-  private clientSessionMap = new Map<WebSocket, { sessionId: string; clientType: 'GLASSES' | 'WATCH' }>();
+  private clientSessionMap = new Map<WebSocket, string>();
 
   constructor(
     private readonly lessonService: LessonService,
@@ -56,9 +49,8 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   async handleConnection(client: WebSocket, request: any) {
     const url = new URL(request.url, 'http://localhost');
     const sessionId = url.searchParams.get('sessionId') || 'default-session';
-    const clientType = (url.searchParams.get('clientType')?.toUpperCase() === 'WATCH' ? 'WATCH' : 'GLASSES') as 'GLASSES' | 'WATCH';
 
-    this.logger.log(`Device connected: type=${clientType}, sessionId=${sessionId}`);
+    this.logger.log(`Glasses connected: sessionId=${sessionId}`);
 
     // Ensure session exists
     await this.lessonService.getOrCreateActiveSession(sessionId);
@@ -68,7 +60,6 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
       sessionState = {
         sessionId,
         glassesClients: new Set<WebSocket>(),
-        watchClients: new Set<WebSocket>(),
         classroomMode: 'STEALTH_COPILOT' as const,
         currentStepIndex: 1,
         audioBuffer: [],
@@ -83,12 +74,6 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
           wordsPerMinute: 125,
           stressLevel: 'NORMAL',
           whisperPrompt: null,
-        },
-        heartRate: {
-          bpm: 72,
-          accuracy: 3,
-          stressLevel: 'NORMAL',
-          lastUpdated: Date.now(),
         },
         spatialHeatmap: {
           sectors: [
@@ -105,12 +90,8 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
       this.activeSessions.set(sessionId, sessionState);
     }
 
-    if (clientType === 'WATCH') {
-      sessionState.watchClients.add(client);
-    } else {
-      sessionState.glassesClients.add(client);
-    }
-    this.clientSessionMap.set(client, { sessionId, clientType });
+    sessionState.glassesClients.add(client);
+    this.clientSessionMap.set(client, sessionId);
 
     // Send initial state to connected client
     this.broadcastState(sessionState);
@@ -128,18 +109,14 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   handleDisconnect(client: WebSocket) {
-    const info = this.clientSessionMap.get(client);
-    if (info) {
-      const state = this.activeSessions.get(info.sessionId);
+    const sessionId = this.clientSessionMap.get(client);
+    if (sessionId) {
+      const state = this.activeSessions.get(sessionId);
       if (state) {
-        if (info.clientType === 'WATCH') {
-          state.watchClients.delete(client);
-        } else {
-          state.glassesClients.delete(client);
-        }
-        this.logger.log(`Device disconnected: type=${info.clientType}, sessionId=${info.sessionId}`);
-        if (state.glassesClients.size === 0 && state.watchClients.size === 0) {
-          this.activeSessions.delete(info.sessionId);
+        state.glassesClients.delete(client);
+        this.logger.log(`Glasses disconnected: sessionId=${sessionId}`);
+        if (state.glassesClients.size === 0) {
+          this.activeSessions.delete(sessionId);
         }
       }
       this.clientSessionMap.delete(client);
@@ -279,7 +256,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   /**
-   * Handle JSON Control Messages (from Glasses Touchpad or Smartwatch Bezel)
+   * Handle JSON Control Messages (from INMO Air 3 Touchpad or Ring)
    */
   private async handleJsonMessage(sessionId: string, text: string) {
     const state = this.activeSessions.get(sessionId);
@@ -287,21 +264,6 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
 
     try {
       const json = JSON.parse(text);
-
-      // Handle Smartwatch Heart Rate Telemetry
-      if (json.event === 'HEART_RATE_TELEMETRY' || json.event === 'WATCH_TELEMETRY') {
-        const bpm = Number(json.heartRateBpm || json.bpm || 72);
-        const accuracy = Number(json.sensorAccuracy ?? 3);
-        const stress = json.stressLevel || (bpm > 105 ? 'HIGH_STRESS' : bpm > 85 ? 'MODERATE' : 'NORMAL');
-        state.heartRate = {
-          bpm,
-          accuracy,
-          stressLevel: stress,
-          lastUpdated: Date.now(),
-        };
-        this.broadcastState(state);
-        return;
-      }
 
       if (json.event === 'CONTROL_EVENT') {
         switch (json.action) {
@@ -435,7 +397,7 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
             break;
           case 'END_LESSON':
             await this.lessonService.endLessonAndAnalyze(sessionId);
-            for (const ws of [...state.glassesClients, ...state.watchClients]) {
+            for (const ws of state.glassesClients) {
               ws.close(1000, 'Lesson finished and analyzed');
             }
             break;
@@ -445,9 +407,9 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
   }
 
   /**
-   * Broadcast state to Smart Glasses HUD and Smartwatch Companion
+   * Broadcast state to INMO Air 3 Waveguide HUD
    */
-  private broadcastState(state: SessionState, hapticTrigger?: string) {
+  private broadcastState(state: SessionState, _actionTrigger?: string) {
     const steps = [
       { step: '1/4 Kirish & Takrorlash', note: 'Ikkilik daraxt qidiruv kamchiligini eslating', keywords: ['Ikkilik daraxt', 'Qidiruv'] },
       { step: '2/4 B-Daraxtlar Tuzilishi', note: 'Balanslash va disk bloklari mantiqini ayting', keywords: ['Balanslash', 'Disk bloklari', 'O(log N)'] },
@@ -458,7 +420,6 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
     const currentInfo = steps[state.currentStepIndex - 1] || steps[0];
     const elapsedMinutes = Math.floor((Date.now() - state.startTime) / 60000);
 
-    // 1. INMO Air 3 Waveguide HUD Message
     if (state.glassesClients.size > 0) {
       const hudMessage = JSON.stringify({
         event: 'HUD_UPDATE',
@@ -476,36 +437,11 @@ export class GlassesGateway implements OnGatewayConnection, OnGatewayDisconnect 
         spatialHeatmap: state.spatialHeatmap,
         biofeedback: state.biofeedback,
         peekActive: state.peekActive !== undefined ? state.peekActive : true,
-        heartRate: state.heartRate,
       });
 
       for (const ws of state.glassesClients) {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(hudMessage);
-        }
-      }
-    }
-
-    // 2. Smartwatch (Wear OS) Companion Message
-    if (state.watchClients.size > 0) {
-      const watchMessage = JSON.stringify({
-        event: 'WATCH_UPDATE',
-        sessionId: state.sessionId,
-        currentStep: currentInfo.step,
-        currentStepIndex: state.currentStepIndex,
-        totalSteps: steps.length,
-        slideNotes: currentInfo.note,
-        elapsedMinutes,
-        plannedMinutes: 45,
-        alert: state.lastAlert,
-        biofeedback: state.biofeedback,
-        heartRate: state.heartRate,
-        hapticTrigger: hapticTrigger || null,
-      });
-
-      for (const ws of state.watchClients) {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(watchMessage);
         }
       }
     }

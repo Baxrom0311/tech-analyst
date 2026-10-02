@@ -333,28 +333,7 @@ private fun TopStatusBar(
                 fontWeight = FontWeight.SemiBold
             )
 
-            if (state.heartRate.bpm > 0f) {
-                Spacer(modifier = Modifier.width(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF1E293B).copy(alpha = 0.8f))
-                        .border(
-                            1.dp,
-                            if (state.heartRate.bpm > 105f) Color(0xFFFF5252) else Color(0xFF00E676),
-                            RoundedCornerShape(6.dp)
-                        )
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "❤️ ${state.heartRate.bpm.toInt()} BPM",
-                        color = if (state.heartRate.bpm > 105f) Color(0xFFFF5252) else Color(0xFF69F0AE),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+
         }
 
         // Rejim va Aloqa Holati

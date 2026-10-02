@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-RealTeach AI - INMO Air 3 Smart Glasses & Wear OS Smartwatch Flow Test Suite
-=============================================================================
-Ushbu skript INMO Air 3 aqlli ko'zoynaklari (Android 14, API 34) hamda
-Wear OS aqlli soati (API 34) va backend o'rtasidagi barcha apparat-dasturiy
-oqimlarni to'liq tekshirish va simulyatsiya qilish uchun mo'ljallangan:
+RealTeach AI - INMO Air 3 Smart Glasses Flow Test Suite
+======================================================
+Ushbu skript INMO Air 3 aqlli ko'zoynaklari (Android 14, API 34) va backend
+o'rtasidagi barcha apparat-dasturiy oqimlarni to'liq tekshirish va simulyatsiya
+qilish uchun mo'ljallangan:
 
 1. Gaze-Activated Peek Mode (Waveguide micro-OLED shaffoflik va yorishish)
 2. Talaba Kognitiv Kartochkasi ("Xotira Superkuchi" - yuz orqali GPA, zaif mavzu, savol)
@@ -12,15 +12,12 @@ oqimlarni to'liq tekshirish va simulyatsiya qilish uchun mo'ljallangan:
 4. Biofeedback Stress Guard (Vokal zo'riqish, WPM tahlili va 0x03 Whisper Audio)
 5. 16kHz PCM Audio Uplink (0x01) va Davriy Kamera Kadrlari Uplink (0x02)
 6. Apparat va Sensor Boshqaruvi (Slaydlar, Rejim almashtirish, Heatmap yangilanishi)
-7. Wear OS PPG Optical Heart Rate (BPM telemetriyasi soatdan ko'zoynakka uzatilishi)
-8. Wear OS Rotary Bezel / Crown (Slaydlarni soat toji orqali almashtirish va taktil click)
-9. Wear OS Taktil Biofeedback (Vokal zo'riqish va tez nutqda soat vibratsiyasi)
+7. Spontaneous Q&A Knowledge Whisper (Sensor uzoq bosilganda 1.5 soniyada ilmiy tezis)
 
 Foydalanish:
-  python3 test_glasses_flow.py --self-test      # Ko'zoynak va Soatning to'liq integratsion avtomat sinovi
+  python3 test_glasses_flow.py --self-test      # Ko'zoynakning to'liq integratsion avtomat sinovi
   python3 test_glasses_flow.py --server         # Android ilovalari ulanishi uchun Gateway server
   python3 test_glasses_flow.py --client         # Ko'zoynak simulyatori
-  python3 test_glasses_flow.py --watch          # Aqlli soat simulyatori
 """
 
 import asyncio
@@ -39,7 +36,7 @@ JWT_TOKEN = "dev-inmo-air3-token"
 
 
 # ==============================================================================
-# 1. DUAL-DEVICE (GLASSES + WATCH) MOCK GATEWAY SERVER
+# 1. INMO AIR 3 SMART GLASSES MOCK GATEWAY SERVER
 # ==============================================================================
 class MockGlassesGatewayServer:
     def __init__(self, host="0.0.0.0", port=DEFAULT_PORT):
@@ -47,7 +44,6 @@ class MockGlassesGatewayServer:
         self.port = port
         self.server = None
         self.glasses_clients = set()
-        self.watch_clients = set()
         self.current_step = 1
         self.classroom_mode = "STEALTH_COPILOT"
         self.peek_active = True
@@ -55,7 +51,6 @@ class MockGlassesGatewayServer:
         self.stress_active = False
         self.heatmap_variant = 0
         self.last_alert = None
-        self.teacher_heart_rate = {"bpm": 72.0, "accuracy": 3, "stressLevel": "NORMAL"}
 
     def generate_hud_payload(self):
         steps = [
@@ -140,57 +135,21 @@ class MockGlassesGatewayServer:
                 "wordsPerMinute": 178 if self.stress_active else 124,
                 "stressLevel": "HIGH_STRAIN" if self.stress_active else "NORMAL",
                 "whisperPrompt": "Chuqur nafas oling, ohangni yumshating" if self.stress_active else None
-            },
-            "heartRate": self.teacher_heart_rate
+            }
         }
 
-    def generate_watch_payload(self, haptic_trigger=None):
-        hud = self.generate_hud_payload()
-        return {
-            "event": "WATCH_UPDATE",
-            "sessionId": SESSION_ID,
-            "currentStep": hud["currentStep"],
-            "currentStepIndex": hud["currentStepIndex"],
-            "totalSteps": 4,
-            "slideNotes": hud["slideNotes"],
-            "elapsedMinutes": hud["elapsedMinutes"],
-            "plannedMinutes": hud["plannedMinutes"],
-            "alert": hud["alert"],
-            "biofeedback": hud["biofeedback"],
-            "heartRate": self.teacher_heart_rate,
-            "hapticTrigger": haptic_trigger
-        }
-
-    async def broadcast(self, haptic_trigger=None):
+    async def broadcast(self):
         hud_json = json.dumps(self.generate_hud_payload())
-        watch_json = json.dumps(self.generate_watch_payload(haptic_trigger))
-
         for ws in list(self.glasses_clients):
             try:
                 await ws.send(hud_json)
             except Exception:
                 pass
 
-        for ws in list(self.watch_clients):
-            try:
-                await ws.send(watch_json)
-            except Exception:
-                pass
-
     async def handle_connection(self, websocket):
-        path = websocket.request.path if hasattr(websocket, 'request') else ""
-        parsed_url = urllib.parse.urlparse(path)
-        qs = urllib.parse.parse_qs(parsed_url.query)
-        client_type = qs.get("clientType", ["GLASSES"])[0].upper()
-
-        if client_type == "WATCH":
-            self.watch_clients.add(websocket)
-            print(f"[SERVER] ⌚ Wear OS Aqlli Soat ulandi: {websocket.remote_address}")
-            await websocket.send(json.dumps(self.generate_watch_payload()))
-        else:
-            self.glasses_clients.add(websocket)
-            print(f"[SERVER] 👓 INMO Air 3 Ko'zoynak ulandi: {websocket.remote_address}")
-            await websocket.send(json.dumps(self.generate_hud_payload()))
+        self.glasses_clients.add(websocket)
+        print(f"[SERVER] 👓 INMO Air 3 Ko'zoynak ulandi: {websocket.remote_address}")
+        await websocket.send(json.dumps(self.generate_hud_payload()))
 
         try:
             async for message in websocket:
@@ -207,33 +166,13 @@ class MockGlassesGatewayServer:
 
                 elif isinstance(message, str):
                     data = json.loads(message)
-                    event = data.get("event")
-
-                    # Wear OS PPG Heart Rate Telemetry -> ko'zoynak HUD ga uzatish
-                    if event in ("HEART_RATE_TELEMETRY", "WATCH_TELEMETRY"):
-                        bpm = float(data.get("heartRateBpm", 72.0))
-                        accuracy = int(data.get("sensorAccuracy", 3))
-                        stress = data.get("stressLevel", "NORMAL")
-                        self.teacher_heart_rate = {"bpm": bpm, "accuracy": accuracy, "stressLevel": stress}
-                        print(f"[SERVER] 💓 Soatdan PPG Yurak Urishi: {bpm} BPM (aniqlik={accuracy}, stress={stress})")
-                        hud_json = json.dumps(self.generate_hud_payload())
-                        for g_ws in list(self.glasses_clients):
-                            try:
-                                await g_ws.send(hud_json)
-                            except Exception:
-                                pass
-                        continue
-
                     action = data.get("action")
-                    print(f"[SERVER] 🎮 Nazorat hodisasi: action={action}, source={client_type}")
+                    print(f"[SERVER] 🎮 Nazorat hodisasi: action={action}")
 
-                    haptic_trigger = None
                     if action == "NEXT_SLIDE":
                         self.current_step = min(4, self.current_step + 1)
-                        haptic_trigger = "SLIDE_CHANGE"
                     elif action == "PREV_SLIDE":
                         self.current_step = max(1, self.current_step - 1)
-                        haptic_trigger = "SLIDE_CHANGE"
                     elif action == "TOGGLE_CLASSROOM_MODE":
                         self.classroom_mode = (
                             data.get("mode")
@@ -246,7 +185,6 @@ class MockGlassesGatewayServer:
                     elif action == "SIMULATE_STRESS":
                         self.stress_active = data.get("strain", not self.stress_active)
                         if self.stress_active:
-                            haptic_trigger = "VOCAL_STRAIN"
                             whisper_pcm = b"\x03" + (b"\x00\x00" * 2400) # 100ms dummy 24kHz audio
                             for g_ws in list(self.glasses_clients):
                                 try:
@@ -276,22 +214,12 @@ class MockGlassesGatewayServer:
                                 pass
                         continue
 
-                    glasses_only = action in ("TOGGLE_PEEK", "TOGGLE_STUDENT_CARD", "CYCLE_HEATMAP")
-                    if glasses_only:
-                        hud_json = json.dumps(self.generate_hud_payload())
-                        for g_ws in list(self.glasses_clients):
-                            try:
-                                await g_ws.send(hud_json)
-                            except Exception:
-                                pass
-                    else:
-                        await self.broadcast(haptic_trigger)
+                    await self.broadcast()
 
         except websockets.exceptions.ConnectionClosed:
-            print(f"[SERVER] Qurilma uzildi ({client_type}): {websocket.remote_address}")
+            print(f"[SERVER] Ko'zoynak uzildi: {websocket.remote_address}")
         finally:
             self.glasses_clients.discard(websocket)
-            self.watch_clients.discard(websocket)
 
     async def start(self):
         self.server = await websockets.serve(self.handle_connection, self.host, self.port)
@@ -305,33 +233,28 @@ class MockGlassesGatewayServer:
 
 
 # ==============================================================================
-# 2. DUAL-DEVICE INTEGRATED TEST RUNNER
+# 2. INMO AIR 3 INTEGRATED TEST RUNNER
 # ==============================================================================
-class DualDeviceTester:
+class InmoGlassesTester:
     def __init__(self, base_url=DEFAULT_URL):
         self.base_url = base_url
 
     async def run_full_suite(self):
         print(f"\n========================================================")
-        print(f"🚀 RealTeach AI — INMO Air 3 & Wear OS Dual E2E Test Flow")
+        print(f"🚀 RealTeach AI — INMO Air 3 Smart Glasses E2E Test Flow")
         print(f"   Manzil: {self.base_url}")
         print(f"========================================================\n")
 
-        glasses_url = f"{self.base_url}?token={JWT_TOKEN}&sessionId={SESSION_ID}&clientType=GLASSES"
-        watch_url = f"{self.base_url}?token={JWT_TOKEN}&sessionId={SESSION_ID}&clientType=WATCH"
+        glasses_url = f"{self.base_url}?token={JWT_TOKEN}&sessionId={SESSION_ID}"
 
-        async with websockets.connect(glasses_url) as g_ws, websockets.connect(watch_url) as w_ws:
-            print("✅ 1. INMO Air 3 Ko'zoynak va Wear OS Aqlli Soat muvaffaqiyatli ulandi.")
+        async with websockets.connect(glasses_url) as g_ws:
+            print("✅ 1. INMO Air 3 Ko'zoynak muvaffaqiyatli ulandi.")
 
-            # Initial payloads
+            # Initial payload
             g_raw = await asyncio.wait_for(g_ws.recv(), timeout=3.0)
             g_hud = json.loads(g_raw)
             assert g_hud["event"] == "HUD_UPDATE", "Glasses HUD_UPDATE kutilgan edi"
-
-            w_raw = await asyncio.wait_for(w_ws.recv(), timeout=3.0)
-            w_hud = json.loads(w_raw)
-            assert w_hud["event"] == "WATCH_UPDATE", "Watch WATCH_UPDATE kutilgan edi"
-            print(f"✅ 2. Boshlang'ich holat sinxronlandi: Reja={g_hud['currentStep']}, Soat reja={w_hud['currentStep']}")
+            print(f"✅ 2. Boshlang'ich HUD holati sinxronlandi: Reja={g_hud['currentStep']}, Qadam={g_hud['currentStepIndex']}/4")
 
             # Audio and Camera uplink from glasses
             pcm_chunk = b"\x00\x05" * 640
@@ -366,45 +289,16 @@ class DualDeviceTester:
             print(f"   ⚠️ Zaif mavzu: {card['weakTopic']}")
             print(f"   💡 AI Savol Tavsiyasi: {card['recommendedQuestion']}")
 
-            # Test Smartwatch PPG Heart Rate Telemetry -> Glasses HUD
-            print("\n🔍 7. Wear OS PPG Optical Heart Rate -> Ko'zoynak HUD sinovi:")
-            await w_ws.send(json.dumps({
-                "event": "HEART_RATE_TELEMETRY",
-                "sessionId": SESSION_ID,
-                "timestampMs": int(time.time() * 1000),
-                "heartRateBpm": 78.5,
-                "sensorAccuracy": 3,
-                "stressLevel": "NORMAL"
-            }))
-
-            # Glasses should receive updated heart rate
-            hr_hud = json.loads(await asyncio.wait_for(g_ws.recv(), timeout=3.0))
-            hr = hr_hud.get("heartRate", {})
-            assert float(hr.get("bpm", 0)) == 78.5, f"BPM 78.5 kutilgan edi, lekin {hr.get('bpm')} keldi"
-            print(f"   ❤️ Soatdan kelgan PPG telemetriya ko'zoynakda aks etdi: {hr['bpm']} BPM (Stress: {hr['stressLevel']})")
-
-            # Test Smartwatch Rotary Bezel / Crown Navigation -> Both devices
-            print("\n🔍 8. Wear OS Rotary Bezel / Crown Slayd Boshqaruvi:")
-            await w_ws.send(json.dumps({"event": "CONTROL_EVENT", "action": "NEXT_SLIDE"}))
-
-            # Both devices should receive slide update
+            # Test Temple Touchpad Slide Navigation
+            print("\n🔍 7. INMO Air 3 Touchpad / Ring Slayd Boshqaruvi:")
+            await g_ws.send(json.dumps({"event": "CONTROL_EVENT", "action": "NEXT_SLIDE"}))
             g_slide_hud = json.loads(await asyncio.wait_for(g_ws.recv(), timeout=3.0))
-            w_slide_hud = json.loads(await asyncio.wait_for(w_ws.recv(), timeout=3.0))
-
             assert g_slide_hud["currentStepIndex"] == 2, "Ko'zoynak slaydi 2-bo'lmadi"
-            assert w_slide_hud["currentStepIndex"] == 2, "Soat slaydi 2-bo'lmadi"
-            assert w_slide_hud.get("hapticTrigger") == "SLIDE_CHANGE", "Soatda taktil chertish triggery kelmadi"
-            print(f"   🔄 Soat toji (crown) orqali slayd almashtirildi: {g_slide_hud['currentStep']}")
-            print(f"   📳 Soatda hapticTrigger='{w_slide_hud.get('hapticTrigger')}' (taktil chertish) tasdiqlandi")
+            print(f"   🔄 Touchpad oldinga surilganda slayd o'zgardi: {g_slide_hud['currentStep']}")
 
-            # Test Biofeedback Stress Guard & Taktil Vibratsiya
-            print("\n🔍 9. Biofeedback Stress Guard & Taktil Tebranish sinovi:")
+            # Test Biofeedback Stress Guard & Acoustic Whisper
+            print("\n🔍 8. Biofeedback Stress Guard & Akustik Whisper sinovi:")
             await g_ws.send(json.dumps({"event": "CONTROL_EVENT", "action": "SIMULATE_STRESS", "strain": True}))
-
-            # Watch should receive VOCAL_STRAIN haptic trigger
-            w_stress = json.loads(await asyncio.wait_for(w_ws.recv(), timeout=3.0))
-            assert w_stress.get("hapticTrigger") == "VOCAL_STRAIN", "Soatda VOCAL_STRAIN triggery kelmadi"
-            print(f"   📳 Soatda vokal zo'riqish taktil tebranishi (Waveform: Breathing Rhythm) tasdiqlandi!")
 
             # Glasses receives HUD update and 0x03 audio (in any arrival order)
             g_stress = None
@@ -418,10 +312,11 @@ class DualDeviceTester:
 
             assert g_stress is not None and g_stress["biofeedback"]["isVocalStrain"] is True, "Stress HUD olinmadi"
             assert whisper_audio is not None and whisper_audio[0] == 0x03, "0x03 Whisper audio olinmadi"
-            print(f"   🔊 Ko'zoynakda 0x03 Whisper Audio Downlink qabul qilindi ({len(whisper_audio)-1} bayt)")
+            print(f"   🛡️ Stress Guard faollashdi: WPM={g_stress['biofeedback']['wordsPerMinute']}, daraja={g_stress['biofeedback']['stressLevel']}")
+            print(f"   🔊 Ko'zoynak karnayida 0x03 Whisper Audio Downlink qabul qilindi ({len(whisper_audio)-1} bayt)")
 
             # Test Spatial Heatmap
-            print("\n🔍 10. Auditoriya Fazoviy Issiqlik Xaritasi (6 sektorli) sinovi:")
+            print("\n🔍 9. Auditoriya Fazoviy Issiqlik Xaritasi (6 sektorli) sinovi:")
             await g_ws.send(json.dumps({"event": "CONTROL_EVENT", "action": "CYCLE_HEATMAP", "variantIndex": 2}))
             heatmap_hud = json.loads(await asyncio.wait_for(g_ws.recv(), timeout=3.0))
             sectors = heatmap_hud.get("spatialHeatmap", {}).get("sectors", [])
@@ -431,7 +326,7 @@ class DualDeviceTester:
                 print(f"      - {s['nameUz']} ({s['code']}): {s['engagementScore']}% [{s['status']}]")
 
             # Test Spontaneous Q&A Knowledge Whisper
-            print("\n🔍 11. Spontaneous Q&A Whisper sinovi (INMO Air 3 Long-press):")
+            print("\n🔍 10. Spontaneous Q&A Whisper sinovi (INMO Air 3 Touchpad Long-press):")
             await g_ws.send(json.dumps({"event": "CONTROL_EVENT", "action": "REQUEST_QA_WHISPER", "topic": "B-Daraxtlar"}))
             g_qa_hud = None
             qa_audio = None
@@ -447,14 +342,14 @@ class DualDeviceTester:
             print(f"   🔊 Ko'zoynakka Q&A akustik chertish audio uzatildi: {len(qa_audio)-1} bayt")
 
             # Test Dismiss Alert
-            print("\n🔍 12. Ogohlantirishni yopish (Dismiss Alert):")
+            print("\n🔍 11. Ogohlantirishni yopish (Dismiss Alert - Touchpad ikki marta bosish):")
             await g_ws.send(json.dumps({"event": "CONTROL_EVENT", "action": "DISMISS_ALERT"}))
             dismiss_hud = json.loads(await asyncio.wait_for(g_ws.recv(), timeout=3.0))
             assert dismiss_hud.get("alert") is None, "Alert yopilmadi"
             print("   ✅ Ogohlantirish muvaffaqiyatli yopildi (alert=None)")
 
         print("\n========================================================")
-        print("🎉 BARCHA 12 TA KO'ZOYNAK VA SOAT INTEGRATSION SINOVLARI MUVAFFAQIYATLI O'TDI!")
+        print("🎉 BARCHA 11 TA INMO AIR 3 KO'ZOYNAK SINOVLARI MUVAFFAQIYATLI O'TDI!")
         print("========================================================\n")
         return True
 
@@ -463,19 +358,18 @@ class DualDeviceTester:
 # MAIN ENTRYPOINT
 # ==============================================================================
 async def main():
-    parser = argparse.ArgumentParser(description="RealTeach INMO Air 3 & Wear OS Test Suite")
-    parser.add_argument("--self-test", action="store_true", help="O'rnatilgan server va ikkala mijoz orqali avtomat test")
+    parser = argparse.ArgumentParser(description="RealTeach INMO Air 3 Smart Glasses Test Suite")
+    parser.add_argument("--self-test", action="store_true", help="O'rnatilgan server va ko'zoynak mijozi orqali avtomat test")
     parser.add_argument("--server", action="store_true", help="Faqat Mock Gateway serverini ishga tushirish")
     parser.add_argument("--client", action="store_true", help="Faqat Ko'zoynak simulyatori")
-    parser.add_argument("--watch", action="store_true", help="Faqat Aqlli Soat simulyatori")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Server porti (standart: {DEFAULT_PORT})")
     args = parser.parse_args()
 
-    if args.self_test or (not args.server and not args.client and not args.watch):
+    if args.self_test or (not args.server and not args.client):
         server = MockGlassesGatewayServer(port=args.port)
         await server.start()
         try:
-            tester = DualDeviceTester(base_url=f"ws://127.0.0.1:{args.port}/glasses/stream")
+            tester = InmoGlassesTester(base_url=f"ws://127.0.0.1:{args.port}/glasses/stream")
             success = await tester.run_full_suite()
             if not success:
                 sys.exit(1)
@@ -491,6 +385,10 @@ async def main():
                 await asyncio.sleep(3600)
         except KeyboardInterrupt:
             await server.stop()
+
+    elif args.client:
+        tester = InmoGlassesTester(base_url=f"ws://127.0.0.1:{args.port}/glasses/stream")
+        await tester.run_full_suite()
 
 
 if __name__ == "__main__":
